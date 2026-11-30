@@ -6,6 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -48,7 +49,7 @@ fun InterceptionScreen(
     var elapsedMs by remember(appLabel, totalDelaySeconds, sessionKey) { mutableLongStateOf(0L) }
     var animationTimeSec by remember(appLabel, totalDelaySeconds, sessionKey) { mutableFloatStateOf(0f) }
 
-    // Butter-smooth frame-synced animation loop (60/120Hz)
+    // Smooth frame-synced animation loop (60/120Hz)
     LaunchedEffect(appLabel, totalDelaySeconds, sessionKey) {
         val totalMs = totalDelaySeconds.coerceAtLeast(1) * 1_000L
         val startNanos = withFrameNanos { it }
@@ -58,7 +59,6 @@ fun InterceptionScreen(
             elapsedMs = deltaMs.coerceIn(0L, totalMs)
             animationTimeSec = deltaMs / 1_000f
             if (deltaMs >= totalMs + 1_200L) {
-                // Keep idle once liquid settles cleanly at 100%
                 break
             }
         }
@@ -79,35 +79,43 @@ fun InterceptionScreen(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.SpaceBetween,
     ) {
-        // Whisper-quiet single line of context — zero boxes, zero seconds
-        val metaLine = if (attemptSummary != null) {
-            "$appLabel  ·  ${attemptSummary.attemptsLast24h} in 24h  ·  ${attemptSummary.attemptsLast7d} in 7d"
-        } else {
-            appLabel
-        }
+        // Minimal top app name
         OneSecText(
-            text = metaLine,
-            style = typography.caption,
+            text = appLabel.uppercase(),
+            style = typography.label,
             color = colors.inkTertiary,
             textAlign = TextAlign.Center,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
 
-        // Sparse centerpiece: outlined "onesec" slowly filling with liquid & tiny bubbles
-        Box(
+        // Sparse centerpiece: ghost-filled "onesec" slowly filling with liquid & small bubbles,
+        // paired with small understated attempts text directly below
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f),
-            contentAlignment = Alignment.Center,
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
         ) {
             LiquidOnesecWordmark(
                 fillProgress = snapshot.liquidFillProgress,
                 timeSeconds = animationTimeSec,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(170.dp),
+                    .height(172.dp),
             )
+
+            if (attemptSummary != null) {
+                Spacer(modifier = Modifier.height(22.dp))
+                val todayLabel = if (attemptSummary.attemptsLast24h == 1) "attempt" else "attempts"
+                OneSecText(
+                    text = "${attemptSummary.attemptsLast24h} $todayLabel in 24h  ·  ${attemptSummary.attemptsLast7d} in the past week",
+                    style = typography.caption,
+                    color = colors.inkSecondary,
+                    textAlign = TextAlign.Center,
+                )
+            }
         }
 
         // Minimal bottom controls — Leave always stays anchored; Continue fades in quietly when full
