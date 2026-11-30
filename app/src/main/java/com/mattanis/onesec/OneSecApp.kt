@@ -44,6 +44,7 @@ class OneSecApp : Application() {
             groupDao = database.limitGroupDao(),
             sessionDao = database.appUsageSessionDao(),
             blockDao = database.blockEventDao(),
+            unlockDao = database.phoneUnlockDao(),
         )
     }
 

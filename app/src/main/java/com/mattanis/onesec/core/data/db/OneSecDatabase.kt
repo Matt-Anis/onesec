@@ -13,8 +13,9 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         LimitGroupEntity::class,
         AppUsageSessionEntity::class,
         BlockEventEntity::class,
+        PhoneUnlockEntity::class,
     ],
-    version = 2,
+    version = 3,
     exportSchema = false,
 )
 abstract class OneSecDatabase : RoomDatabase() {
@@ -22,6 +23,7 @@ abstract class OneSecDatabase : RoomDatabase() {
     abstract fun limitGroupDao(): LimitGroupDao
     abstract fun appUsageSessionDao(): AppUsageSessionDao
     abstract fun blockEventDao(): BlockEventDao
+    abstract fun phoneUnlockDao(): PhoneUnlockDao
 
     companion object {
         val MIGRATION_1_2: Migration = object : Migration(1, 2) {
@@ -80,13 +82,30 @@ abstract class OneSecDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_2_3: Migration = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `phone_unlocks` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `timestamp_ms` INTEGER NOT NULL
+                    )
+                    """.trimIndent(),
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_phone_unlocks_timestamp_ms` " +
+                        "ON `phone_unlocks` (`timestamp_ms`)",
+                )
+            }
+        }
+
         fun build(context: Context): OneSecDatabase =
             Room.databaseBuilder(
                 context.applicationContext,
                 OneSecDatabase::class.java,
                 "onesec_analytics.db",
             )
-                .addMigrations(MIGRATION_1_2)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                 .build()
     }
 }

@@ -58,6 +58,11 @@ data class BlockEventRecord(
     val timestampMs: Long,
 )
 
+data class PhoneUnlockRecord(
+    val id: Long = 0L,
+    val timestampMs: Long,
+)
+
 data class LiveForegroundSession(
     val packageName: String,
     val startedAtMs: Long,
