@@ -11,26 +11,27 @@ Each milestone maps to a dedicated feature branch, atomic commits, and a merged 
 - [x] `docs/DECISIONS.md` architecture decision records
 - [x] Clean project `README.md`
 
-## M1 — Android Project Scaffold (`chore/android-scaffold`)
-- [ ] Gradle Kotlin DSL (`settings.gradle.kts`, root & `app/build.gradle.kts`)
-- [ ] Gradle Version Catalog (`gradle/libs.versions.toml`)
-- [ ] Committed Gradle Wrapper (`gradlew`, `gradle/wrapper/*`)
-- [ ] `AndroidManifest.xml`, `OneSecApp`, edge-to-edge dark `MainActivity`
-- [ ] JVM unit test setup (`JUnit5` / `JUnit4` + Kotlin coroutines test)
-- [ ] Verified `./gradlew testDebugUnitTest assembleDebug`
+## M1 — Android Project Scaffold (`chore/android-scaffold`) — PR #2
+- [x] Gradle Kotlin DSL (`settings.gradle.kts`, root & `app/build.gradle.kts`)
+- [x] Gradle Version Catalog (`gradle/libs.versions.toml`)
+- [x] Committed Gradle Wrapper (`gradlew`, `gradle/wrapper/*`)
+- [x] `AndroidManifest.xml`, `OneSecApp`, edge-to-edge dark `MainActivity`
+- [x] JVM unit test setup (`JUnit4` + Kotlin coroutines test)
+- [x] Verified `./gradlew testDebugUnitTest assembleDebug`
 
-## M2 — Charcoal Minimalist Design System (`feat/design-system`)
-- [ ] Bundle open-source fonts in `res/font/`: Instrument Serif (Regular, Italic) & Inter (Regular, Medium, SemiBold)
-- [ ] `OneSecColors`, `OneSecTypography`, `OneSecSpacing`, `OneSecTheme` (zero naked Material 3 styling)
-- [ ] Bespoke primitives:
+## M2 — Charcoal Minimalist Design System (`feat/design-system`) — PR #3
+- [x] Bundle open-source fonts in `res/font/`: Instrument Serif (Regular, Italic) & Inter (Regular, Medium, SemiBold)
+- [x] `OneSecColors`, `OneSecTypography`, `OneSecSpacing`, `OneSecTheme` (zero naked Material 3 styling)
+- [x] Bespoke primitives:
   - `OneSecScaffold` (edge-to-edge charcoal canvas, editorial header)
   - `OneSecSurface` & `OneSecHairline` (flat charcoal panels with `1.dp` borders)
   - `OneSecButton` (Primary alabaster, Secondary hairline, Ghost)
   - `OneSecToggle` (minimalist architectural switch — no Material thumb blob)
   - `OneSecDurationSelector` (restrained duration stepper / preset selector)
-  - `OneSecSearchField` (borderless/hairline minimalist input)
-- [ ] Preview / showcase screen rendered in `MainActivity` to inspect typography, spacing, and interactions on device
-- [ ] Unit tests for formatting/duration helper logic
+  - `OneSecProgressLine` (hairline ritual countdown bar)
+  - `OneSecSearchField` (minimalist hairline input)
+- [x] Preview / showcase screen rendered in `MainActivity` to inspect typography, spacing, and interactions on device
+- [x] Unit tests for formatting/duration helper logic
 
 ## M3 — Core Domain & Persistence Layer (`feat/data-layer`)
 - [ ] Domain models: `GuardedApp`, `PauseSettings` (global delay, cooldown duration, enabled flag), `InterceptionEvent`
