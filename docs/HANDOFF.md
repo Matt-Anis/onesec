@@ -5,9 +5,9 @@
 ## Current Snapshot
 
 - **Last Updated**: 2026-12-01
-- **Last Feature Merge on `main`**: PR #26 (`fix/long-press-delete-group`)
+- **Last Feature Merge on `main`**: PR #27 (`feat/phone-usage-unlock-stats`)
 - **Build Health**: **GREEN** — `./gradlew testDebugUnitTest assembleDebug` passes with zero warnings (`app/build/outputs/apk/debug/app-debug.apk` freshly built)
-- **Completed Milestones**: M0–M7 + Active Re-Trigger + Room Analytics v2 + Liquid/Ink Pause Screen Customization + App-Blocking Limit Groups
+- **Completed Milestones**: M0–M7 + Active Re-Trigger + Room Analytics v3 (Guard + Limits + Phone Unlocks & Screen Time) + Liquid/Ink Pause Screen Customization + App-Blocking Limit Groups
 - **Verified Toolchain**:
   - `ANDROID_HOME=/home/matt-anis/Android/Sdk` (platforms: `android-34`, `android-36`, `android-36.1`; build-tools up to `37.0.0`; licenses accepted)
   - `JAVA_HOME=/usr/lib/jvm/java-21-openjdk` (required; system default is OpenJDK 25)
@@ -46,7 +46,8 @@
   - **PR #23** (`feat/limits-ui-and-stats`, `bd2050b`): Added 4th **Limits** tab, `LimitsScreen`, `LimitGroupEditorScreen`, and **App Limits & Blocks** stats in `Insights`.
   - **PR #24** (`feat/3d-wheel-limit-editor`, `3d1a2f9`): 3D cylindrical `OneSecWheelDurationPicker` and compact `LimitGroupEditorScreen` with dedicated app selector.
   - **PR #25** (`fix/clean-wheel-picker`, `741f8a4`): Removed center strip and hairlines from `OneSecWheelDurationPicker`.
-  - **PR #26** (`fix/long-press-delete-group`): Removed floating Delete button from `LimitGroupEditorScreen` and moved group deletion to a haptic long-press confirmation sheet on `LimitsScreen` (`OneSecSurface` `onLongClick`).
+  - **PR #26** (`fix/long-press-delete-group`, `6e483fe`): Removed floating Delete button from `LimitGroupEditorScreen` and moved group deletion to a haptic long-press confirmation sheet on `LimitsScreen` (`OneSecSurface` `onLongClick`).
+  - **PR #27** (`feat/phone-usage-unlock-stats`): Upgraded Room DB to v3 (`MIGRATION_2_3` adding `phone_unlocks`), tracked `ACTION_USER_PRESENT` unlocks and launcher-excluded phone screen time in `OneSecAccessibilityService`, built pure-Kotlin `PhoneUsageCalculator` + JVM unit tests, and added the `Guard | Phone` toggle in `Insights` (screen time, unlocks, avg per unlock, apps used, 24h unlock curve, daily/weekday screen-time trend, and most used apps).
 
 ---
 

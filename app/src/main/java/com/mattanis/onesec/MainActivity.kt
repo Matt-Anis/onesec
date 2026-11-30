@@ -29,6 +29,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.mattanis.onesec.core.analytics.AnalyticsCalculator
+import com.mattanis.onesec.core.data.AndroidInstalledAppsProvider
 import com.mattanis.onesec.core.designsystem.component.OneSecBottomBar
 import com.mattanis.onesec.core.designsystem.component.OneSecIconType
 import com.mattanis.onesec.core.designsystem.component.OneSecNavItem
@@ -84,7 +85,11 @@ class MainActivity : ComponentActivity() {
             val limitGroups by app.limitRepository.observeGroups().collectAsState(initial = emptyList())
             val usageSessions by app.limitRepository.observeUsageSessions().collectAsState(initial = emptyList())
             val blockEvents by app.limitRepository.observeBlockEvents().collectAsState(initial = emptyList())
+            val phoneUnlocks by app.limitRepository.observePhoneUnlocks().collectAsState(initial = emptyList())
             val liveSession by app.usageTracker.liveSession.collectAsState()
+            val excludedUsagePackages = remember {
+                AndroidInstalledAppsProvider.resolveHomeLauncherPackages(this@MainActivity) + packageName
+            }
             val scope = rememberCoroutineScope()
 
             var selectedTab by remember { mutableStateOf(MainTab.Guard) }
@@ -282,6 +287,8 @@ class MainActivity : ComponentActivity() {
                                                 limitGroups = limitGroups,
                                                 blockEvents = blockEvents,
                                                 usageSessions = usageSessions,
+                                                phoneUnlocks = phoneUnlocks,
+                                                excludedUsagePackages = excludedUsagePackages,
                                                 referenceNowMs = resumeTimestampMs,
                                                 installedAppsProvider = app.installedAppsProvider,
                                             )
@@ -291,7 +298,8 @@ class MainActivity : ComponentActivity() {
                                                 permissionStatus = permissionStatus,
                                                 hasAnalyticsHistory = overview.totalAttempts > 0 ||
                                                     blockEvents.isNotEmpty() ||
-                                                    usageSessions.isNotEmpty(),
+                                                    usageSessions.isNotEmpty() ||
+                                                    phoneUnlocks.isNotEmpty(),
                                                 onToggleGuarding = { enabled ->
                                                     scope.launch { app.repository.setGuardingEnabled(enabled) }
                                                 },
