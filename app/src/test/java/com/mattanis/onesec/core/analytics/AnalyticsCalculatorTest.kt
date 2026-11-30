@@ -1,7 +1,9 @@
 package com.mattanis.onesec.core.analytics
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.ZoneOffset
 import java.time.ZonedDateTime
@@ -11,53 +13,65 @@ class AnalyticsCalculatorTest {
     private val utc = ZoneOffset.UTC
 
     @Test
-    fun computesDayWeekMonthAndAllTimeAverageRangesWith24HourCurves() {
+    fun computesDayYesterdayWeekMonthAndAllTimeAverageRangesWith24HourCurves() {
         val now = ZonedDateTime.of(2026, 11, 30, 22, 0, 0, 0, utc)
         val nowMs = now.toInstant().toEpochMilli()
 
         val events = listOf(
-            // Today at 21:00 & 21:10 (2 events in hour 21, within last 24h)
-            InterceptionEventRecord(1, "com.instagram.android", now.minusHours(1).toInstant().toEpochMilli(), 30, InterceptionOutcome.LEFT),
-            InterceptionEventRecord(2, "com.instagram.android", now.minusHours(1).plusMinutes(10).toInstant().toEpochMilli(), 30, InterceptionOutcome.CONTINUED),
-            // Today at 14:00 (1 event in last 24h)
-            InterceptionEventRecord(3, "com.google.android.youtube", now.minusHours(8).toInstant().toEpochMilli(), 20, InterceptionOutcome.ABANDONED),
-            // 4 days ago at 21:00 (within 7d & 30d)
-            InterceptionEventRecord(4, "com.instagram.android", now.minusDays(4).minusHours(1).toInstant().toEpochMilli(), 30, InterceptionOutcome.LEFT),
-            // 15 days ago at 09:00 (within 30d only)
-            InterceptionEventRecord(5, "com.reddit.frontpage", now.minusDays(15).withHour(9).toInstant().toEpochMilli(), 15, InterceptionOutcome.LEFT),
-            // 40 days ago at 21:00 (all-time average only)
-            InterceptionEventRecord(6, "com.instagram.android", now.minusDays(40).withHour(21).toInstant().toEpochMilli(), 30, InterceptionOutcome.LEFT),
+            // Today (Nov 30) at 21:00 & 21:10
+            InterceptionEventRecord(1, "com.instagram.android", now.withHour(21).withMinute(0).toInstant().toEpochMilli(), 30, InterceptionOutcome.LEFT),
+            InterceptionEventRecord(2, "com.instagram.android", now.withHour(21).withMinute(10).toInstant().toEpochMilli(), 30, InterceptionOutcome.CONTINUED),
+            // Yesterday (Nov 29) at 14:00
+            InterceptionEventRecord(3, "com.google.android.youtube", now.minusDays(1).withHour(14).toInstant().toEpochMilli(), 20, InterceptionOutcome.ABANDONED),
+            // 4 days ago (Nov 26) at 21:00
+            InterceptionEventRecord(4, "com.instagram.android", now.minusDays(4).withHour(21).toInstant().toEpochMilli(), 30, InterceptionOutcome.LEFT),
+            // Previous month (Oct 15) at 09:00
+            InterceptionEventRecord(5, "com.reddit.frontpage", ZonedDateTime.of(2026, 10, 15, 9, 0, 0, 0, utc).toInstant().toEpochMilli(), 15, InterceptionOutcome.LEFT),
         )
 
-        val day = AnalyticsCalculator.computeForRange(events, AnalyticsRange.DAY, nowMs, utc)
-        assertEquals(3, day.attempts)
-        assertEquals(2, day.resisted)
-        assertEquals(24, day.hourlyCurve.size)
-        assertEquals(21, day.peakHour)
-        assertEquals(2f, day.peakHourValue, 0.001f)
-        assertEquals(1f, day.hourlyCurve[14].value, 0.001f)
-        assertNull(day.trendTitle)
+        // Day offset 0 = Today (Nov 30)
+        val todaySnap = AnalyticsCalculator.computeForRange(events, AnalyticsRange.DAY, periodOffset = 0, nowMs = nowMs, zoneId = utc)
+        assertEquals("Today · Nov 30", todaySnap.periodLabel)
+        assertFalse(todaySnap.canStepForward)
+        assertEquals(2, todaySnap.attempts)
+        assertEquals(21, todaySnap.peakHour)
+        assertEquals(2f, todaySnap.peakHourValue, 0.001f)
+        assertNull(todaySnap.trendTitle)
 
-        val week = AnalyticsCalculator.computeForRange(events, AnalyticsRange.WEEK, nowMs, utc)
-        assertEquals(4, week.attempts)
-        assertEquals(7, week.trendBars.size)
-        assertEquals(21, week.peakHour)
-        assertEquals(3f / 7f, week.hourlyCurve[21].value, 0.001f)
+        // Day offset 1 = Yesterday (Nov 29)
+        val yesterdaySnap = AnalyticsCalculator.computeForRange(events, AnalyticsRange.DAY, periodOffset = 1, nowMs = nowMs, zoneId = utc)
+        assertEquals("Yesterday · Nov 29", yesterdaySnap.periodLabel)
+        assertTrue(yesterdaySnap.canStepForward)
+        assertEquals(1, yesterdaySnap.attempts)
+        assertEquals(14, yesterdaySnap.peakHour)
+        assertEquals("com.google.android.youtube", yesterdaySnap.appRows.first().packageName)
 
-        val month = AnalyticsCalculator.computeForRange(events, AnalyticsRange.MONTH, nowMs, utc)
-        assertEquals(5, month.attempts)
-        assertEquals(30, month.trendBars.size)
-        assertEquals(21, month.peakHour)
+        // Week offset 0 = Nov 24 – Nov 30
+        val weekSnap = AnalyticsCalculator.computeForRange(events, AnalyticsRange.WEEK, periodOffset = 0, nowMs = nowMs, zoneId = utc)
+        assertEquals(4, weekSnap.attempts)
+        assertEquals(7, weekSnap.trendBars.size)
+        assertEquals(21, weekSnap.peakHour)
 
-        val avg = AnalyticsCalculator.computeForRange(events, AnalyticsRange.AVERAGE, nowMs, utc)
-        assertEquals(6, avg.attempts)
-        assertEquals(41, avg.activeDaysSpan)
-        assertEquals(7, avg.trendBars.size)
-        assertEquals("AVERAGE BY WEEKDAY", avg.trendTitle)
-        assertEquals(21, avg.peakHour)
-        assertEquals(4f / 41f, avg.allTimeHourlyAverageCurve[21].value, 0.001f)
-        assertEquals("com.instagram.android", avg.appRows.first().packageName)
-        assertEquals(4, avg.appRows.first().attempts)
+        // Month offset 0 = November 2026 (4 events), offset 1 = October 2026 (1 event)
+        val novSnap = AnalyticsCalculator.computeForRange(events, AnalyticsRange.MONTH, periodOffset = 0, nowMs = nowMs, zoneId = utc)
+        assertEquals("November 2026", novSnap.periodLabel)
+        assertEquals(4, novSnap.attempts)
+        assertEquals(30, novSnap.trendBars.size)
+
+        val octSnap = AnalyticsCalculator.computeForRange(events, AnalyticsRange.MONTH, periodOffset = 1, nowMs = nowMs, zoneId = utc)
+        assertEquals("October 2026", octSnap.periodLabel)
+        assertTrue(octSnap.canStepForward)
+        assertEquals(1, octSnap.attempts)
+        assertEquals(31, octSnap.trendBars.size)
+        assertEquals(9, octSnap.peakHour)
+
+        // All-time Average
+        val avgSnap = AnalyticsCalculator.computeForRange(events, AnalyticsRange.AVERAGE, nowMs = nowMs, zoneId = utc)
+        assertEquals(5, avgSnap.attempts)
+        assertEquals(47, avgSnap.activeDaysSpan)
+        assertEquals(7, avgSnap.trendBars.size)
+        assertEquals("AVERAGE BY WEEKDAY", avgSnap.trendTitle)
+        assertEquals(21, avgSnap.peakHour)
     }
 
     @Test

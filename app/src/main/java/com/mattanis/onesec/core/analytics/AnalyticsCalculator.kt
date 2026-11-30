@@ -3,7 +3,9 @@ package com.mattanis.onesec.core.analytics
 import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDate
+import java.time.YearMonth
 import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
 import java.time.temporal.ChronoUnit
 import java.util.Locale
@@ -11,8 +13,11 @@ import java.util.Locale
 object AnalyticsCalculator {
     const val DAY_MS: Long = 24L * 60L * 60L * 1_000L
     const val WEEK_MS: Long = 7L * DAY_MS
-    const val MONTH_MS: Long = 30L * DAY_MS
     private const val ESTIMATED_MINUTES_PER_RESISTED_SESSION: Int = 5
+
+    private val shortDateFormatter = DateTimeFormatter.ofPattern("MMM d", Locale.US)
+    private val weekdayDateFormatter = DateTimeFormatter.ofPattern("EEE, MMM d", Locale.US)
+    private val monthYearFormatter = DateTimeFormatter.ofPattern("MMMM yyyy", Locale.US)
 
     fun computeOverview(
         events: List<InterceptionEventRecord>,
@@ -56,56 +61,53 @@ object AnalyticsCalculator {
     fun computeForRange(
         events: List<InterceptionEventRecord>,
         range: AnalyticsRange,
+        periodOffset: Int = 0,
         nowMs: Long = System.currentTimeMillis(),
         zoneId: ZoneId = ZoneId.systemDefault(),
     ): RangeAnalyticsSnapshot {
+        val safeOffset = periodOffset.coerceAtLeast(0)
         val today: LocalDate = Instant.ofEpochMilli(nowMs).atZone(zoneId).toLocalDate()
-        val earliestDate: LocalDate = events
-            .minOfOrNull { Instant.ofEpochMilli(it.timestampMs).atZone(zoneId).toLocalDate() }
-            ?: today
-        val activeDaysSpan = (ChronoUnit.DAYS.between(earliestDate, today).toInt() + 1).coerceAtLeast(1)
-
-        val scopedEvents = when (range) {
-            AnalyticsRange.DAY -> events.filter { it.timestampMs >= nowMs - DAY_MS }
-            AnalyticsRange.WEEK -> events.filter { it.timestampMs >= nowMs - WEEK_MS }
-            AnalyticsRange.MONTH -> events.filter { it.timestampMs >= nowMs - MONTH_MS }
-            AnalyticsRange.AVERAGE -> events
-        }
-
-        val spanDays = when (range) {
-            AnalyticsRange.DAY -> 1
-            AnalyticsRange.WEEK -> 7
-            AnalyticsRange.MONTH -> 30
-            AnalyticsRange.AVERAGE -> activeDaysSpan
-        }
-
-        val attempts = scopedEvents.size
-        val resisted = scopedEvents.count { it.outcome.isResisted }
-        val continued = attempts - resisted
-        val resistanceRate = if (attempts == 0) 0 else (resisted * 100) / attempts
-        val totalPauseSeconds = scopedEvents.sumOf { it.delaySeconds.coerceAtLeast(0) }
-        val estimatedMinutesSaved = resisted * ESTIMATED_MINUTES_PER_RESISTED_SESSION
-
-        // 24-hour continuous curves (per-day normalized so selected period & all-time avg share the same scale)
-        val allTimeHourlyCurve = buildHourlyCurve(events, divisorDays = activeDaysSpan, zoneId = zoneId)
-        val hourlyCurve = when (range) {
-            AnalyticsRange.AVERAGE -> allTimeHourlyCurve
-            else -> buildHourlyCurve(scopedEvents, divisorDays = spanDays, zoneId = zoneId)
-        }
-
-        val peakPoint = hourlyCurve.maxByOrNull { it.value }?.takeIf { it.value > 0f }
-
-        // Range-adaptive trend chart
         val eventsByDate = events.groupBy { event ->
             Instant.ofEpochMilli(event.timestampMs).atZone(zoneId).toLocalDate()
         }
-        val (trendTitle, trendBars) = when (range) {
-            AnalyticsRange.DAY -> null to emptyList()
+        val earliestDate: LocalDate = eventsByDate.keys.minOrNull() ?: today
+        val activeDaysSpan = (ChronoUnit.DAYS.between(earliestDate, today).toInt() + 1).coerceAtLeast(1)
+
+        val scopedEvents: List<InterceptionEventRecord>
+        val spanDays: Int
+        val periodLabel: String
+        val trendTitle: String?
+        val trendBars: List<TrendBar>
+
+        when (range) {
+            AnalyticsRange.DAY -> {
+                val targetDate = today.minusDays(safeOffset.toLong())
+                scopedEvents = eventsByDate[targetDate].orEmpty()
+                spanDays = 1
+                periodLabel = when (safeOffset) {
+                    0 -> "Today · ${targetDate.format(shortDateFormatter)}"
+                    1 -> "Yesterday · ${targetDate.format(shortDateFormatter)}"
+                    else -> targetDate.format(weekdayDateFormatter)
+                }
+                trendTitle = null
+                trendBars = emptyList()
+            }
+
             AnalyticsRange.WEEK -> {
-                val bars = (6 downTo 0).map { daysAgo ->
-                    val date = today.minusDays(daysAgo.toLong())
+                val endDate = today.minusDays(safeOffset * 7L)
+                val startDate = endDate.minusDays(6L)
+                val weekDates = (0L..6L).map { startDate.plusDays(it) }
+                scopedEvents = weekDates.flatMap { eventsByDate[it].orEmpty() }
+                spanDays = 7
+                periodLabel = if (safeOffset == 0) {
+                    "Last 7 days · ${startDate.format(shortDateFormatter)} – ${endDate.format(shortDateFormatter)}"
+                } else {
+                    "${startDate.format(shortDateFormatter)} – ${endDate.format(shortDateFormatter)}"
+                }
+                trendTitle = "DAILY BREAKDOWN"
+                trendBars = weekDates.map { date ->
                     val dayEvents = eventsByDate[date].orEmpty()
-                    val label = if (daysAgo == 0) {
+                    val label = if (date == today) {
                         "Today"
                     } else {
                         date.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.US)
@@ -114,34 +116,34 @@ object AnalyticsCalculator {
                         label = label,
                         attempts = dayEvents.size.toFloat(),
                         resisted = dayEvents.count { it.outcome.isResisted }.toFloat(),
-                        isHighlighted = daysAgo == 0,
+                        isHighlighted = date == today,
                     )
                 }
-                "PAST 7 DAYS" to bars
             }
 
             AnalyticsRange.MONTH -> {
-                val bars = (29 downTo 0).map { daysAgo ->
-                    val date = today.minusDays(daysAgo.toLong())
+                val targetMonth = YearMonth.from(today).minusMonths(safeOffset.toLong())
+                val daysInMonth = targetMonth.lengthOfMonth()
+                val monthDates = (1..daysInMonth).map { targetMonth.atDay(it) }
+                scopedEvents = monthDates.flatMap { eventsByDate[it].orEmpty() }
+                spanDays = if (safeOffset == 0) today.dayOfMonth.coerceAtLeast(1) else daysInMonth
+                periodLabel = targetMonth.format(monthYearFormatter)
+                trendTitle = targetMonth.format(monthYearFormatter).uppercase(Locale.US)
+                trendBars = monthDates.map { date ->
                     val dayEvents = eventsByDate[date].orEmpty()
-                    val label = when (daysAgo) {
-                        0 -> "Today"
-                        14 -> "15d"
-                        29 -> "30d"
-                        else -> ""
-                    }
                     TrendBar(
-                        label = label,
+                        label = date.dayOfMonth.toString(),
                         attempts = dayEvents.size.toFloat(),
                         resisted = dayEvents.count { it.outcome.isResisted }.toFloat(),
-                        isHighlighted = daysAgo == 0,
+                        isHighlighted = date == today,
                     )
                 }
-                "PAST 30 DAYS" to bars
             }
 
             AnalyticsRange.AVERAGE -> {
-                // Count how many occurrences of each weekday exist between earliestDate and today
+                scopedEvents = events
+                spanDays = activeDaysSpan
+                periodLabel = "All-time · $activeDaysSpan ${if (activeDaysSpan == 1) "day" else "days"}"
                 val weekdayOccurrences = IntArray(7)
                 var cursor = earliestDate
                 while (!cursor.isAfter(today)) {
@@ -151,7 +153,8 @@ object AnalyticsCalculator {
                 val eventsByWeekday = events.groupBy { event ->
                     Instant.ofEpochMilli(event.timestampMs).atZone(zoneId).dayOfWeek
                 }
-                val bars = DayOfWeek.entries.map { dow ->
+                trendTitle = "AVERAGE BY WEEKDAY"
+                trendBars = DayOfWeek.entries.map { dow ->
                     val countDays = weekdayOccurrences[dow.value - 1].coerceAtLeast(1)
                     val dowEvents = eventsByWeekday[dow].orEmpty()
                     TrendBar(
@@ -161,11 +164,24 @@ object AnalyticsCalculator {
                         isHighlighted = dow == today.dayOfWeek,
                     )
                 }
-                "AVERAGE BY WEEKDAY" to bars
             }
         }
 
-        // Per-app breakdown for selected range
+        val attempts = scopedEvents.size
+        val resisted = scopedEvents.count { it.outcome.isResisted }
+        val continued = attempts - resisted
+        val resistanceRate = if (attempts == 0) 0 else (resisted * 100) / attempts
+        val totalPauseSeconds = scopedEvents.sumOf { it.delaySeconds.coerceAtLeast(0) }
+        val estimatedMinutesSaved = resisted * ESTIMATED_MINUTES_PER_RESISTED_SESSION
+
+        // 24-hour continuous curves (normalized per day so selected period & all-time avg share the same Y scale)
+        val allTimeHourlyCurve = buildHourlyCurve(events, divisorDays = activeDaysSpan, zoneId = zoneId)
+        val hourlyCurve = when (range) {
+            AnalyticsRange.AVERAGE -> allTimeHourlyCurve
+            else -> buildHourlyCurve(scopedEvents, divisorDays = spanDays, zoneId = zoneId)
+        }
+        val peakPoint = hourlyCurve.maxByOrNull { it.value }?.takeIf { it.value > 0f }
+
         val appRows = scopedEvents
             .groupBy { it.packageName }
             .map { (pkg, pkgEvents) ->
@@ -186,6 +202,9 @@ object AnalyticsCalculator {
 
         return RangeAnalyticsSnapshot(
             range = range,
+            periodOffset = if (range == AnalyticsRange.AVERAGE) 0 else safeOffset,
+            periodLabel = periodLabel,
+            canStepForward = range != AnalyticsRange.AVERAGE && safeOffset > 0,
             totalAllTimeEvents = events.size,
             activeDaysSpan = activeDaysSpan,
             attempts = attempts,
