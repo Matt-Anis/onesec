@@ -74,7 +74,6 @@ fun LimitGroupEditorScreen(
     existingGroup: LimitGroup?,
     installedAppsProvider: InstalledAppsProvider,
     onSave: (LimitGroup) -> Unit,
-    onDelete: ((Long) -> Unit)?,
     onBack: () -> Unit,
 ) {
     var name by remember(existingGroup?.id) { mutableStateOf(existingGroup?.name.orEmpty()) }
@@ -155,7 +154,6 @@ fun LimitGroupEditorScreen(
                     )
                     onSave(saved)
                 },
-                onDelete = onDelete,
                 onBack = onBack,
             )
         }
@@ -178,7 +176,6 @@ private fun GroupFormView(
     installedAppsProvider: InstalledAppsProvider,
     onOpenAppSelector: () -> Unit,
     onSave: () -> Unit,
-    onDelete: ((Long) -> Unit)?,
     onBack: () -> Unit,
 ) {
     val colors = OneSecTheme.colors
@@ -358,15 +355,6 @@ private fun GroupFormView(
                         }
                     }
                 }
-            }
-
-            if (existingGroup != null && onDelete != null) {
-                OneSecButton(
-                    label = "Delete \"${existingGroup.name}\"",
-                    onClick = { onDelete(existingGroup.id) },
-                    style = OneSecButtonStyle.Destructive,
-                    modifier = Modifier.fillMaxWidth(),
-                )
             }
         }
 

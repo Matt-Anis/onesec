@@ -211,16 +211,6 @@ class MainActivity : ComponentActivity() {
                                         activeDetail = null
                                     }
                                 },
-                                onDelete = if (detail.existingGroup != null) {
-                                    { id ->
-                                        scope.launch {
-                                            app.limitRepository.deleteGroup(id)
-                                            activeDetail = null
-                                        }
-                                    }
-                                } else {
-                                    null
-                                },
                                 onBack = { activeDetail = null },
                             )
 
@@ -279,6 +269,11 @@ class MainActivity : ComponentActivity() {
                                                 },
                                                 onEditGroup = { group ->
                                                     activeDetail = DetailScreen.LimitGroupEditor(existingGroup = group)
+                                                },
+                                                onDeleteGroup = { groupId ->
+                                                    scope.launch {
+                                                        app.limitRepository.deleteGroup(groupId)
+                                                    }
                                                 },
                                             )
 
