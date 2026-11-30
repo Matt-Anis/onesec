@@ -9,8 +9,10 @@ import com.mattanis.onesec.core.data.AnalyticsRepository
 import com.mattanis.onesec.core.data.AndroidInstalledAppsProvider
 import com.mattanis.onesec.core.data.DataStoreOneSecRepository
 import com.mattanis.onesec.core.data.InstalledAppsProvider
+import com.mattanis.onesec.core.data.LimitRepository
 import com.mattanis.onesec.core.data.OneSecRepository
 import com.mattanis.onesec.core.data.RoomAnalyticsRepository
+import com.mattanis.onesec.core.data.RoomLimitRepository
 import com.mattanis.onesec.core.data.db.OneSecDatabase
 import com.mattanis.onesec.service.InterceptionEngine
 import kotlinx.coroutines.CoroutineScope
@@ -34,6 +36,14 @@ class OneSecApp : Application() {
 
     val analyticsRepository: AnalyticsRepository by lazy {
         RoomAnalyticsRepository(database.interceptionEventDao())
+    }
+
+    val limitRepository: LimitRepository by lazy {
+        RoomLimitRepository(
+            groupDao = database.limitGroupDao(),
+            sessionDao = database.appUsageSessionDao(),
+            blockDao = database.blockEventDao(),
+        )
     }
 
     val installedAppsProvider: InstalledAppsProvider by lazy {
