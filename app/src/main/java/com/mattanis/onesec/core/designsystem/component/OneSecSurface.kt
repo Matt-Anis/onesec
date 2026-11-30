@@ -2,9 +2,11 @@ package com.mattanis.onesec.core.designsystem.component
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
@@ -24,6 +26,7 @@ import com.mattanis.onesec.core.designsystem.theme.LocalOneSecContentColor
 import com.mattanis.onesec.core.designsystem.theme.OneSecMotion
 import com.mattanis.onesec.core.designsystem.theme.OneSecTheme
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun OneSecSurface(
     modifier: Modifier = Modifier,
@@ -33,15 +36,17 @@ fun OneSecSurface(
     cornerRadius: Dp = OneSecTheme.spacing.radiusMd,
     contentPadding: PaddingValues = PaddingValues(OneSecTheme.spacing.cardPadding),
     onClick: (() -> Unit)? = null,
+    onLongClick: (() -> Unit)? = null,
     content: @Composable BoxScope.() -> Unit,
 ) {
     val colors = OneSecTheme.colors
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
 
+    val isInteractive = onClick != null || onLongClick != null
     val baseBackground = if (elevated) colors.surfaceElevated else colors.surface
     val animatedBackground by animateColorAsState(
-        targetValue = if (onClick != null && isPressed) colors.surfacePressed else baseBackground,
+        targetValue = if (isInteractive && isPressed) colors.surfacePressed else baseBackground,
         animationSpec = tween(
             durationMillis = OneSecMotion.DurationShortMs,
             easing = OneSecMotion.EasingMeasured,
@@ -50,14 +55,19 @@ fun OneSecSurface(
     )
 
     val shape = RoundedCornerShape(cornerRadius)
-    val interactiveModifier = if (onClick != null) {
-        Modifier.clickable(
+    val interactiveModifier = when {
+        onLongClick != null -> Modifier.combinedClickable(
+            interactionSource = interactionSource,
+            indication = null,
+            onClick = { onClick?.invoke() },
+            onLongClick = onLongClick,
+        )
+        onClick != null -> Modifier.clickable(
             interactionSource = interactionSource,
             indication = null,
             onClick = onClick,
         )
-    } else {
-        Modifier
+        else -> Modifier
     }
 
     val borderModifier = if (bordered) {
