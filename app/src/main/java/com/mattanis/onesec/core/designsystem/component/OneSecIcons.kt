@@ -17,6 +17,7 @@ import androidx.compose.ui.unit.dp
 
 enum class OneSecIconType {
     Guard,
+    Limits,
     Insights,
     Settings,
     Back,
@@ -71,6 +72,25 @@ fun OneSecIcon(
                     strokeWidth = strokePx,
                     cap = StrokeCap.Round,
                 )
+            }
+
+            OneSecIconType.Limits -> {
+                // Minimalist architectural hourglass
+                drawLine(color, Offset(w * 0.24f, h * 0.14f), Offset(w * 0.76f, h * 0.14f), strokePx, StrokeCap.Round)
+                drawLine(color, Offset(w * 0.24f, h * 0.86f), Offset(w * 0.76f, h * 0.86f), strokePx, StrokeCap.Round)
+                val glass = Path().apply {
+                    moveTo(w * 0.30f, h * 0.14f)
+                    lineTo(w * 0.30f, h * 0.32f)
+                    lineTo(w * 0.50f, h * 0.50f)
+                    lineTo(w * 0.30f, h * 0.68f)
+                    lineTo(w * 0.30f, h * 0.86f)
+                    moveTo(w * 0.70f, h * 0.14f)
+                    lineTo(w * 0.70f, h * 0.32f)
+                    lineTo(w * 0.50f, h * 0.50f)
+                    lineTo(w * 0.70f, h * 0.68f)
+                    lineTo(w * 0.70f, h * 0.86f)
+                }
+                drawPath(path = glass, color = color, style = stroke)
             }
 
             OneSecIconType.Insights -> {
