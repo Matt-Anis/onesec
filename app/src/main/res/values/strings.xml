@@ -1,3 +1,5 @@
 <resources>
     <string name="app_name">onesec</string>
+    <string name="accessibility_service_label">onesec Pause Guard</string>
+    <string name="accessibility_service_description">Detects when you open a guarded app so onesec can display your pause screen. Does not read screen text or personal content.</string>
 </resources>

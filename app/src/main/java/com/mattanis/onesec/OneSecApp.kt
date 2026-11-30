@@ -9,6 +9,7 @@ import com.mattanis.onesec.core.data.AndroidInstalledAppsProvider
 import com.mattanis.onesec.core.data.DataStoreOneSecRepository
 import com.mattanis.onesec.core.data.InstalledAppsProvider
 import com.mattanis.onesec.core.data.OneSecRepository
+import com.mattanis.onesec.service.InterceptionEngine
 
 private val Context.oneSecDataStore: DataStore<Preferences> by preferencesDataStore(
     name = "onesec_preferences",
@@ -21,6 +22,10 @@ class OneSecApp : Application() {
 
     val installedAppsProvider: InstalledAppsProvider by lazy {
         AndroidInstalledAppsProvider(applicationContext)
+    }
+
+    val interceptionEngine: InterceptionEngine by lazy {
+        InterceptionEngine(selfPackageName = packageName)
     }
 
     companion object {
