@@ -5,7 +5,7 @@
 ## Current Snapshot
 
 - **Last Updated**: 2026-11-30
-- **Last Feature Merge on `main`**: PR #14 (`feat/nav-analytics-typography`)
+- **Last Feature Merge on `main`**: PR #15 (`feat/liquid-onesec-ritual`)
 - **Build Health**: **GREEN** — `./gradlew testDebugUnitTest assembleDebug` passes with zero warnings (`app/build/outputs/apk/debug/app-debug.apk` freshly built)
 - **Completed Milestones**: M0 through M7 + Active Session Re-Trigger + Room SQLite Analytics + Multi-Tab Navigation
 - **Verified Toolchain**:
@@ -34,7 +34,8 @@
   - **PR #11** (`refactor/minimal-navigation-ux`, `8bcd511`): Decluttered Home screen and extracted `SettingsScreen` + shared `PerAppDelayOverlay`.
   - **PR #12** (`fix/active-session-retrigger`, `78ef07d`): Fixed `InterceptionEngine` cooldown bypass bug and added live foreground session timer in `OneSecAccessibilityService` so continuous usage inside a guarded app automatically re-triggers the pause screen when the grace window expires (+ `1m` preset).
   - **PR #13** (`feat/room-analytics-db`, `0dfe3ef`): Added Room SQLite DB (`OneSecDatabase`, `InterceptionEventEntity`, `InterceptionEventDao`, `RoomAnalyticsRepository`), pure-Kotlin `AnalyticsCalculator` + unit tests, automatic attempt/outcome logging, and **Past 24h / Past 7 Days** attempt awareness strip on the waiting screen.
-  - **PR #14** (`feat/nav-analytics-typography`): Restrained typography (Inter across UI chrome; *Instrument Serif Italic* strictly for brand wordmark, ritual prompt/countdown, and quiet empty states), custom Canvas hairline icons + bespoke charcoal bottom navigation bar (`Guard` · `Insights` · `Settings`), full `AnalyticsScreen` (2×2 KPIs, 7-day Canvas bar chart, peak impulse hours, per-app breakdown), and clear-history control in `SettingsScreen`.
+  - **PR #14** (`feat/nav-analytics-typography`, `558157b`): Restrained Inter-first typography, custom Canvas hairline icons + bespoke bottom nav bar (`Guard` · `Insights` · `Settings`), full `AnalyticsScreen`, and clear-history control.
+  - **PR #15** (`feat/liquid-onesec-ritual`): Stripped the waiting screen down to an ultra-sparse obsidian canvas featuring outlined *Instrument Serif Italic* `onesec` filling from the bottom with warm champagne liquid + tiny rising bubbles along a slow-start (`t^2.4`) psychological ease-in curve, zero ticking seconds, and a single muted `App · X in 24h · Y in 7d` line.
 
 ---
 
