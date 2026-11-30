@@ -61,6 +61,12 @@ import com.mattanis.onesec.core.analytics.RangeAnalyticsSnapshot
 import com.mattanis.onesec.core.analytics.TrendBar
 import com.mattanis.onesec.core.data.InstalledApp
 import com.mattanis.onesec.core.data.InstalledAppsProvider
+import com.mattanis.onesec.core.limits.LimitEvaluationEngine
+import com.mattanis.onesec.core.limits.LimitRangeStats
+import com.mattanis.onesec.core.limits.LimitStatsCalculator
+import com.mattanis.onesec.core.model.AppUsageSessionRecord
+import com.mattanis.onesec.core.model.BlockEventRecord
+import com.mattanis.onesec.core.model.LimitGroup
 import com.mattanis.onesec.core.designsystem.component.DurationFormatting
 import com.mattanis.onesec.core.designsystem.component.OneSecHairline
 import com.mattanis.onesec.core.designsystem.component.OneSecIcon
@@ -78,6 +84,9 @@ import java.util.Locale
 @Composable
 fun AnalyticsScreen(
     events: List<InterceptionEventRecord>,
+    limitGroups: List<LimitGroup>,
+    blockEvents: List<BlockEventRecord>,
+    usageSessions: List<AppUsageSessionRecord>,
     referenceNowMs: Long,
     installedAppsProvider: InstalledAppsProvider,
 ) {
@@ -93,14 +102,28 @@ fun AnalyticsScreen(
         installedAppMap = installedAppsProvider.loadInstalledApps().associateBy { it.packageName }
     }
 
-    val snapshot = remember(events, selectedRange, periodOffset, referenceNowMs) {
+    val effectiveNow = maxOf(System.currentTimeMillis(), referenceNowMs)
+    val snapshot = remember(events, selectedRange, periodOffset, effectiveNow) {
         AnalyticsCalculator.computeForRange(
             events = events,
             range = selectedRange,
             periodOffset = periodOffset,
-            nowMs = maxOf(System.currentTimeMillis(), referenceNowMs),
+            nowMs = effectiveNow,
         )
     }
+    val limitStats = remember(limitGroups, blockEvents, usageSessions, selectedRange, periodOffset, effectiveNow) {
+        LimitStatsCalculator.computeForRange(
+            groups = limitGroups,
+            blockEvents = blockEvents,
+            usageSessions = usageSessions,
+            range = selectedRange,
+            periodOffset = periodOffset,
+            nowMs = effectiveNow,
+        )
+    }
+    val hasAnyAnalyticsData = snapshot.totalAllTimeEvents > 0 ||
+        blockEvents.isNotEmpty() ||
+        usageSessions.isNotEmpty()
 
     Column(
         modifier = Modifier
@@ -119,7 +142,7 @@ fun AnalyticsScreen(
             },
         )
 
-        if (snapshot.totalAllTimeEvents == 0) {
+        if (!hasAnyAnalyticsData) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -188,6 +211,14 @@ fun AnalyticsScreen(
                         bars = snapshot.trendBars,
                         isDense = snapshot.range == AnalyticsRange.MONTH,
                         isAverage = snapshot.range == AnalyticsRange.AVERAGE,
+                    )
+                }
+
+                // 3.5. App Limits & Blocking stats for the selected range
+                if (limitGroups.isNotEmpty() || blockEvents.isNotEmpty() || usageSessions.isNotEmpty()) {
+                    LimitStatsSection(
+                        stats = limitStats,
+                        range = snapshot.range,
                     )
                 }
 
@@ -902,6 +933,97 @@ private fun LegendDot(
             style = OneSecTheme.typography.caption,
             color = OneSecTheme.colors.inkSecondary,
         )
+    }
+}
+
+@Composable
+private fun LimitStatsSection(
+    stats: LimitRangeStats,
+    range: AnalyticsRange,
+) {
+    val colors = OneSecTheme.colors
+    val spacing = OneSecTheme.spacing
+    val typography = OneSecTheme.typography
+    val isAvg = range == AnalyticsRange.AVERAGE
+
+    Column(verticalArrangement = Arrangement.spacedBy(spacing.sm)) {
+        OneSecText(
+            text = "APP LIMITS & BLOCKS",
+            style = typography.label,
+            color = colors.inkTertiary,
+        )
+        OneSecSurface(contentPadding = PaddingValues(0.dp)) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(IntrinsicSize.Min),
+                ) {
+                    KpiCell(
+                        label = if (isAvg) "AVG BLOCKS / DAY" else "LIMIT BLOCKS",
+                        value = if (isAvg) {
+                            String.format(Locale.US, "%.1f", stats.dailyAverageBlocks)
+                        } else {
+                            "${stats.totalBlocks}"
+                        },
+                        detail = if (isAvg) "${stats.totalBlocks} total blocks" else "Times stopped by limit",
+                        valueColor = if (stats.totalBlocks > 0) colors.destructive else colors.inkPrimary,
+                        modifier = Modifier.weight(1f),
+                    )
+                    OneSecVerticalHairline()
+                    KpiCell(
+                        label = if (isAvg) "AVG USAGE / DAY" else "LIMITED USAGE",
+                        value = LimitEvaluationEngine.formatDurationMs(
+                            if (isAvg) stats.dailyAverageUsageMs else stats.totalUsageMs,
+                        ),
+                        detail = if (isAvg) {
+                            "${LimitEvaluationEngine.formatDurationMs(stats.totalUsageMs)} total"
+                        } else {
+                            "Tracked across groups"
+                        },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+
+                if (stats.groupRows.isNotEmpty()) {
+                    OneSecHairline()
+                    stats.groupRows.forEachIndexed { idx, row ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = spacing.cardPadding, vertical = 12.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                OneSecText(
+                                    text = row.groupName,
+                                    style = typography.bodyMedium,
+                                    color = colors.inkPrimary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                OneSecText(
+                                    text = "${LimitEvaluationEngine.formatDurationMs(row.usageMs)} used",
+                                    style = typography.caption,
+                                    color = colors.inkSecondary,
+                                )
+                            }
+                            OneSecText(
+                                text = "${row.blocksCount} ${if (row.blocksCount == 1) "block" else "blocks"}",
+                                style = typography.caption,
+                                color = if (row.blocksCount > 0) colors.destructive else colors.inkTertiary,
+                            )
+                        }
+                        if (idx < stats.groupRows.lastIndex) {
+                            OneSecHairline(
+                                modifier = Modifier.padding(horizontal = spacing.cardPadding),
+                            )
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 

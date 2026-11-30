@@ -34,10 +34,13 @@ import com.mattanis.onesec.core.designsystem.component.OneSecIconType
 import com.mattanis.onesec.core.designsystem.component.OneSecNavItem
 import com.mattanis.onesec.core.designsystem.theme.OneSecMotion
 import com.mattanis.onesec.core.designsystem.theme.OneSecTheme
+import com.mattanis.onesec.core.model.LimitGroup
 import com.mattanis.onesec.core.model.OneSecState
 import com.mattanis.onesec.feature.analytics.AnalyticsScreen
 import com.mattanis.onesec.feature.apppicker.AppPickerScreen
 import com.mattanis.onesec.feature.home.HomeScreen
+import com.mattanis.onesec.feature.limits.LimitGroupEditorScreen
+import com.mattanis.onesec.feature.limits.LimitsScreen
 import com.mattanis.onesec.feature.onboarding.PermissionsScreen
 import com.mattanis.onesec.feature.settings.PauseScreenSettingsScreen
 import com.mattanis.onesec.feature.settings.SettingsScreen
@@ -47,14 +50,16 @@ import kotlinx.coroutines.launch
 
 private enum class MainTab {
     Guard,
+    Limits,
     Insights,
     Settings,
 }
 
-private enum class DetailScreen {
-    AppPicker,
-    Permissions,
-    PauseScreenSettings,
+private sealed interface DetailScreen {
+    data object AppPicker : DetailScreen
+    data object Permissions : DetailScreen
+    data object PauseScreenSettings : DetailScreen
+    data class LimitGroupEditor(val existingGroup: LimitGroup?) : DetailScreen
 }
 
 class MainActivity : ComponentActivity() {
@@ -68,6 +73,7 @@ class MainActivity : ComponentActivity() {
         val app = OneSecApp.from(this)
         val navItems = listOf(
             OneSecNavItem(MainTab.Guard, "Guard", OneSecIconType.Guard),
+            OneSecNavItem(MainTab.Limits, "Limits", OneSecIconType.Limits),
             OneSecNavItem(MainTab.Insights, "Insights", OneSecIconType.Insights),
             OneSecNavItem(MainTab.Settings, "Settings", OneSecIconType.Settings),
         )
@@ -75,6 +81,10 @@ class MainActivity : ComponentActivity() {
         setContent {
             val state by app.repository.state.collectAsState(initial = OneSecState())
             val allEvents by app.analyticsRepository.observeAllEvents().collectAsState(initial = emptyList())
+            val limitGroups by app.limitRepository.observeGroups().collectAsState(initial = emptyList())
+            val usageSessions by app.limitRepository.observeUsageSessions().collectAsState(initial = emptyList())
+            val blockEvents by app.limitRepository.observeBlockEvents().collectAsState(initial = emptyList())
+            val liveSession by app.usageTracker.liveSession.collectAsState()
             val scope = rememberCoroutineScope()
 
             var selectedTab by remember { mutableStateOf(MainTab.Guard) }
@@ -192,6 +202,28 @@ class MainActivity : ComponentActivity() {
                                 onBack = { activeDetail = null },
                             )
 
+                            is DetailScreen.LimitGroupEditor -> LimitGroupEditorScreen(
+                                existingGroup = detail.existingGroup,
+                                installedAppsProvider = app.installedAppsProvider,
+                                onSave = { group ->
+                                    scope.launch {
+                                        app.limitRepository.saveGroup(group)
+                                        activeDetail = null
+                                    }
+                                },
+                                onDelete = if (detail.existingGroup != null) {
+                                    { id ->
+                                        scope.launch {
+                                            app.limitRepository.deleteGroup(id)
+                                            activeDetail = null
+                                        }
+                                    }
+                                } else {
+                                    null
+                                },
+                                onBack = { activeDetail = null },
+                            )
+
                             null -> Column(modifier = Modifier.fillMaxSize()) {
                                 Box(modifier = Modifier.weight(1f)) {
                                     AnimatedContent(
@@ -231,8 +263,30 @@ class MainActivity : ComponentActivity() {
                                                 onOpenPermissions = { activeDetail = DetailScreen.Permissions },
                                             )
 
+                                            MainTab.Limits -> LimitsScreen(
+                                                groups = limitGroups,
+                                                sessions = usageSessions,
+                                                blockEvents = blockEvents,
+                                                liveSession = liveSession,
+                                                installedAppsProvider = app.installedAppsProvider,
+                                                onToggleGroup = { groupId, enabled ->
+                                                    scope.launch {
+                                                        app.limitRepository.setGroupEnabled(groupId, enabled)
+                                                    }
+                                                },
+                                                onCreateGroup = {
+                                                    activeDetail = DetailScreen.LimitGroupEditor(existingGroup = null)
+                                                },
+                                                onEditGroup = { group ->
+                                                    activeDetail = DetailScreen.LimitGroupEditor(existingGroup = group)
+                                                },
+                                            )
+
                                             MainTab.Insights -> AnalyticsScreen(
                                                 events = allEvents,
+                                                limitGroups = limitGroups,
+                                                blockEvents = blockEvents,
+                                                usageSessions = usageSessions,
                                                 referenceNowMs = resumeTimestampMs,
                                                 installedAppsProvider = app.installedAppsProvider,
                                             )
@@ -240,7 +294,9 @@ class MainActivity : ComponentActivity() {
                                             MainTab.Settings -> SettingsScreen(
                                                 state = state,
                                                 permissionStatus = permissionStatus,
-                                                hasAnalyticsHistory = overview.totalAttempts > 0,
+                                                hasAnalyticsHistory = overview.totalAttempts > 0 ||
+                                                    blockEvents.isNotEmpty() ||
+                                                    usageSessions.isNotEmpty(),
                                                 onToggleGuarding = { enabled ->
                                                     scope.launch { app.repository.setGuardingEnabled(enabled) }
                                                 },
@@ -260,7 +316,10 @@ class MainActivity : ComponentActivity() {
                                                 },
                                                 onOpenPermissions = { activeDetail = DetailScreen.Permissions },
                                                 onClearAnalytics = {
-                                                    scope.launch { app.analyticsRepository.clearAll() }
+                                                    scope.launch {
+                                                        app.analyticsRepository.clearAll()
+                                                        app.limitRepository.clearHistory()
+                                                    }
                                                 },
                                             )
                                         }
