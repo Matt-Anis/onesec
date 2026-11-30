@@ -29,6 +29,7 @@ enum class OneSecButtonStyle {
     Primary,
     Secondary,
     Ghost,
+    Destructive,
 }
 
 @Composable
@@ -48,16 +49,19 @@ fun OneSecButton(
         OneSecButtonStyle.Primary -> if (isPressed) Color(0xFFD6D1C8) else colors.inkPrimary
         OneSecButtonStyle.Secondary -> if (isPressed) colors.surfacePressed else colors.surface
         OneSecButtonStyle.Ghost -> if (isPressed) colors.surface else Color.Transparent
+        OneSecButtonStyle.Destructive -> if (isPressed) Color(0xFF311B18) else Color(0xFF221412)
     }
     val targetBorder = when (style) {
         OneSecButtonStyle.Primary -> Color.Transparent
         OneSecButtonStyle.Secondary -> if (isPressed) colors.hairlineStrong else colors.hairline
         OneSecButtonStyle.Ghost -> Color.Transparent
+        OneSecButtonStyle.Destructive -> if (isPressed) colors.destructive else colors.destructive.copy(alpha = 0.65f)
     }
     val textColor = when (style) {
         OneSecButtonStyle.Primary -> colors.inkOnPrimary
         OneSecButtonStyle.Secondary -> colors.inkPrimary
         OneSecButtonStyle.Ghost -> colors.inkSecondary
+        OneSecButtonStyle.Destructive -> Color(0xFFD98476)
     }
 
     val background by animateColorAsState(
@@ -86,7 +90,7 @@ fun OneSecButton(
             .clip(shape)
             .background(background, shape)
             .then(
-                if (style == OneSecButtonStyle.Secondary) {
+                if (style == OneSecButtonStyle.Secondary || style == OneSecButtonStyle.Destructive) {
                     Modifier.border(OneSecTheme.spacing.borderWidth, border, shape)
                 } else {
                     Modifier
