@@ -1,0 +1,72 @@
+package com.mattanis.onesec.core.data
+
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.io.File
+
+class DataStoreOneSecRepositoryTest {
+
+    @get:Rule
+    val tempFolder = TemporaryFolder()
+
+    private fun createRepository(scope: TestScope): DataStoreOneSecRepository {
+        val file = File(tempFolder.newFolder(), "onesec_test.preferences_pb")
+        val dataStore = PreferenceDataStoreFactory.create(
+            scope = scope.backgroundScope,
+            produceFile = { file },
+        )
+        return DataStoreOneSecRepository(dataStore)
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun persistsSettingsGuardedAppsAndStats() = runTest(UnconfinedTestDispatcher()) {
+        val repo = createRepository(this)
+
+        val initial = repo.state.first()
+        assertEquals(30, initial.settings.globalDelaySeconds)
+        assertEquals(5, initial.settings.cooldownMinutes)
+        assertTrue(initial.settings.guardingEnabled)
+        assertTrue(initial.guardedApps.isEmpty())
+
+        repo.setGlobalDelaySeconds(45)
+        repo.setCooldownMinutes(10)
+        repo.setResetCooldownOnScreenOff(false)
+        repo.setAppGuarded("com.instagram.android", true)
+        repo.setAppCustomDelay("com.instagram.android", 20)
+        repo.recordMindfulExit()
+        repo.recordMindfulExit()
+        repo.recordContinuedSession()
+
+        val updated = repo.state.first()
+        assertEquals(45, updated.settings.globalDelaySeconds)
+        assertEquals(10, updated.settings.cooldownMinutes)
+        assertFalse(updated.settings.resetCooldownOnScreenOff)
+        assertEquals(20, updated.guardedApps["com.instagram.android"]?.customDelaySeconds)
+        assertTrue(updated.guardedApps["com.instagram.android"]?.enabled == true)
+        assertEquals(2, updated.stats.mindfulExits)
+        assertEquals(1, updated.stats.continuedSessions)
+
+        // Toggling off preserves custom delay so re-enabling restores it
+        repo.setAppGuarded("com.instagram.android", false)
+        val afterDisable = repo.state.first()
+        assertFalse(afterDisable.guardedApps["com.instagram.android"]!!.enabled)
+        assertEquals(20, afterDisable.guardedApps["com.instagram.android"]?.customDelaySeconds)
+
+        // Clearing custom delay on a disabled app cleans up the entry
+        repo.setAppCustomDelay("com.instagram.android", null)
+        val afterClear = repo.state.first()
+        assertNull(afterClear.guardedApps["com.instagram.android"])
+    }
+}

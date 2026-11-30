@@ -1,5 +1,24 @@
 package com.mattanis.onesec
 
 import android.app.Application
+import android.content.Context
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.preferencesDataStore
+import com.mattanis.onesec.core.data.DataStoreOneSecRepository
+import com.mattanis.onesec.core.data.OneSecRepository
 
-class OneSecApp : Application()
+private val Context.oneSecDataStore: DataStore<Preferences> by preferencesDataStore(
+    name = "onesec_preferences",
+)
+
+class OneSecApp : Application() {
+    val repository: OneSecRepository by lazy {
+        DataStoreOneSecRepository(applicationContext.oneSecDataStore)
+    }
+
+    companion object {
+        fun from(context: Context): OneSecApp =
+            context.applicationContext as OneSecApp
+    }
+}
