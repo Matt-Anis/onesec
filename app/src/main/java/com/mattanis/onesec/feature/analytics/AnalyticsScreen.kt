@@ -28,12 +28,14 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -61,6 +63,8 @@ import com.mattanis.onesec.core.data.InstalledApp
 import com.mattanis.onesec.core.data.InstalledAppsProvider
 import com.mattanis.onesec.core.designsystem.component.DurationFormatting
 import com.mattanis.onesec.core.designsystem.component.OneSecHairline
+import com.mattanis.onesec.core.designsystem.component.OneSecIcon
+import com.mattanis.onesec.core.designsystem.component.OneSecIconType
 import com.mattanis.onesec.core.designsystem.component.OneSecProgressLine
 import com.mattanis.onesec.core.designsystem.component.OneSecSurface
 import com.mattanis.onesec.core.designsystem.component.OneSecText
@@ -81,17 +85,19 @@ fun AnalyticsScreen(
     val spacing = OneSecTheme.spacing
     val typography = OneSecTheme.typography
 
-    var selectedRange by remember { mutableStateOf(AnalyticsRange.WEEK) }
+    var selectedRange by remember { mutableStateOf(AnalyticsRange.DAY) }
+    var periodOffset by remember { mutableIntStateOf(0) }
     var installedAppMap by remember { mutableStateOf<Map<String, InstalledApp>>(emptyMap()) }
 
     LaunchedEffect(installedAppsProvider) {
         installedAppMap = installedAppsProvider.loadInstalledApps().associateBy { it.packageName }
     }
 
-    val snapshot = remember(events, selectedRange, referenceNowMs) {
+    val snapshot = remember(events, selectedRange, periodOffset, referenceNowMs) {
         AnalyticsCalculator.computeForRange(
             events = events,
             range = selectedRange,
+            periodOffset = periodOffset,
             nowMs = maxOf(System.currentTimeMillis(), referenceNowMs),
         )
     }
@@ -147,10 +153,27 @@ fun AnalyticsScreen(
                 verticalArrangement = Arrangement.spacedBy(22.dp),
             ) {
                 // Range selector: Day · Week · Month · Avg
-                RangeSegmentedSelector(
-                    selected = selectedRange,
-                    onSelect = { selectedRange = it },
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    RangeSegmentedSelector(
+                        selected = selectedRange,
+                        onSelect = { next ->
+                            if (next != selectedRange) {
+                                selectedRange = next
+                                periodOffset = 0
+                            }
+                        },
+                    )
+
+                    if (selectedRange != AnalyticsRange.AVERAGE) {
+                        PeriodNavigatorBar(
+                            label = snapshot.periodLabel,
+                            canStepForward = snapshot.canStepForward,
+                            onStepBack = { periodOffset += 1 },
+                            onStepForward = { if (periodOffset > 0) periodOffset -= 1 },
+                            onResetToCurrent = { periodOffset = 0 },
+                        )
+                    }
+                }
 
                 // 1. Primary 2x2 KPI grid adapted to the selected range
                 AnalyticsKpiGrid(snapshot = snapshot)
@@ -275,14 +298,107 @@ private fun RangeSegmentedSelector(
 }
 
 @Composable
+private fun PeriodNavigatorBar(
+    label: String,
+    canStepForward: Boolean,
+    onStepBack: () -> Unit,
+    onStepForward: () -> Unit,
+    onResetToCurrent: () -> Unit,
+) {
+    val colors = OneSecTheme.colors
+    val spacing = OneSecTheme.spacing
+    val typography = OneSecTheme.typography
+    val shape = RoundedCornerShape(spacing.radiusMd)
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(colors.surface, shape)
+            .border(spacing.borderWidth, colors.hairline, shape)
+            .padding(horizontal = 6.dp, vertical = 4.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(36.dp)
+                .clickable(
+                    role = Role.Button,
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = onStepBack,
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            OneSecIcon(
+                type = OneSecIconType.ChevronLeft,
+                color = colors.inkSecondary,
+                size = 18.dp,
+            )
+        }
+
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .clickable(
+                    enabled = canStepForward,
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = onResetToCurrent,
+                )
+                .padding(vertical = 4.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            OneSecText(
+                text = label,
+                style = typography.bodyMedium,
+                color = colors.inkPrimary,
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (canStepForward) {
+                OneSecText(
+                    text = "Tap to return to latest",
+                    style = typography.caption,
+                    color = colors.accent,
+                    textAlign = TextAlign.Center,
+                )
+            }
+        }
+
+        Box(
+            modifier = Modifier
+                .size(36.dp)
+                .alpha(if (canStepForward) 1f else 0.25f)
+                .clickable(
+                    enabled = canStepForward,
+                    role = Role.Button,
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = onStepForward,
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            OneSecIcon(
+                type = OneSecIconType.ChevronRight,
+                color = colors.inkSecondary,
+                size = 18.dp,
+            )
+        }
+    }
+}
+
+@Composable
 private fun AnalyticsKpiGrid(snapshot: RangeAnalyticsSnapshot) {
     val colors = OneSecTheme.colors
     val isAverageView = snapshot.range == AnalyticsRange.AVERAGE
 
     val attemptsLabel = when (snapshot.range) {
-        AnalyticsRange.DAY -> "ATTEMPTS · 24H"
-        AnalyticsRange.WEEK -> "ATTEMPTS · 7D"
-        AnalyticsRange.MONTH -> "ATTEMPTS · 30D"
+        AnalyticsRange.DAY -> if (snapshot.periodOffset == 0) "ATTEMPTS · TODAY" else "ATTEMPTS · DAY"
+        AnalyticsRange.WEEK -> "ATTEMPTS · WEEK"
+        AnalyticsRange.MONTH -> "ATTEMPTS · MONTH"
         AnalyticsRange.AVERAGE -> "DAILY AVERAGE"
     }
     val attemptsValue = if (isAverageView) {
@@ -705,13 +821,14 @@ private fun TrendBarSection(
                 }
 
                 if (isDense) {
+                    val lastDay = bars.lastOrNull()?.label ?: "30"
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
-                        OneSecText("30d ago", style = typography.caption, color = colors.inkTertiary)
-                        OneSecText("15d ago", style = typography.caption, color = colors.inkTertiary)
-                        OneSecText("Today", style = typography.caption, color = colors.inkPrimary)
+                        OneSecText("1", style = typography.caption, color = colors.inkTertiary)
+                        OneSecText("15", style = typography.caption, color = colors.inkTertiary)
+                        OneSecText(lastDay, style = typography.caption, color = colors.inkPrimary)
                     }
                 } else {
                     Row(modifier = Modifier.fillMaxWidth()) {

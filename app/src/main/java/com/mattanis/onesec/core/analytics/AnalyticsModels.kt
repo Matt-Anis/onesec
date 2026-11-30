@@ -56,6 +56,9 @@ data class AppRangeRow(
 
 data class RangeAnalyticsSnapshot(
     val range: AnalyticsRange = AnalyticsRange.WEEK,
+    val periodOffset: Int = 0,
+    val periodLabel: String = "",
+    val canStepForward: Boolean = false,
     val totalAllTimeEvents: Int = 0,
     val activeDaysSpan: Int = 1,
     val attempts: Int = 0,

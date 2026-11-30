@@ -5,7 +5,7 @@
 ## Current Snapshot
 
 - **Last Updated**: 2026-11-30
-- **Last Feature Merge on `main`**: PR #18 (`feat/analytics-ranges-hourly-curve`)
+- **Last Feature Merge on `main`**: PR #19 (`feat/analytics-period-stepper`)
 - **Build Health**: **GREEN** — `./gradlew testDebugUnitTest assembleDebug` passes with zero warnings (`app/build/outputs/apk/debug/app-debug.apk` freshly built)
 - **Completed Milestones**: M0 through M7 + Active Session Re-Trigger + Room SQLite Analytics + Multi-Tab Navigation
 - **Verified Toolchain**:
@@ -38,7 +38,8 @@
   - **PR #15** (`feat/liquid-onesec-ritual`, `678574f`): Liquid-filling `onesec` waiting screen with slow-start (`t^2.4`) curve and zero ticking seconds.
   - **PR #16** (`feat/liquid-wordmark-polish`, `8840ce3`): Matte charcoal ghost fill, higher-contrast rising bubbles, and readable attempts line beneath `onesec`.
   - **PR #17** (`feat/pause-screen-customization`, `1e07f05`): Left-to-right `DrawnOnesecWordmark`, pause preferences in DataStore, and `PauseScreenSettingsScreen` with live preview.
-  - **PR #18** (`feat/analytics-ranges-hourly-curve`): Upgraded Insights to support **`Day` · `Week` · `Month` · `Avg`** across every KPI, trend chart, and per-app breakdown; replaced coarse time-of-day buckets with a smooth continuous 24-hour cubic spline curve (`00:00–23:00`) with peak-hour highlight and an overlaid all-time daily average comparison curve.
+  - **PR #18** (`feat/analytics-ranges-hourly-curve`, `ba470a9`): `Day`/`Week`/`Month`/`Avg` selector + continuous 24h cubic spline curve with all-time average overlay.
+  - **PR #19** (`feat/analytics-period-stepper`): Added calendar period navigation (`‹ Today · Nov 30 ›` → Yesterday & earlier days, previous 7-day weeks, and previous calendar months) with exact local calendar-day filtering and one-tap jump back to latest.
 
 ---
 

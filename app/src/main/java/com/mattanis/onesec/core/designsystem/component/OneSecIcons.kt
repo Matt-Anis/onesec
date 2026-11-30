@@ -20,6 +20,7 @@ enum class OneSecIconType {
     Insights,
     Settings,
     Back,
+    ChevronLeft,
     ChevronRight,
     Plus,
 }
@@ -137,6 +138,15 @@ fun OneSecIcon(
                     lineTo(w * 0.46f, h * 0.74f)
                 }
                 drawPath(head, color = color, style = stroke)
+            }
+
+            OneSecIconType.ChevronLeft -> {
+                val chevron = Path().apply {
+                    moveTo(w * 0.62f, h * 0.24f)
+                    lineTo(w * 0.36f, h * 0.5f)
+                    lineTo(w * 0.62f, h * 0.76f)
+                }
+                drawPath(chevron, color = color, style = stroke)
             }
 
             OneSecIconType.ChevronRight -> {
