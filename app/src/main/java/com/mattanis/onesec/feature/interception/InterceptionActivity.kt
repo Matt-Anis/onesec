@@ -27,6 +27,7 @@ class InterceptionActivity : ComponentActivity() {
     private var targetPackage by mutableStateOf("")
     private var delaySeconds by mutableIntStateOf(PauseSettings.DEFAULT_GLOBAL_DELAY_SECONDS)
     private var appLabel by mutableStateOf("")
+    private var isPreview by mutableStateOf(false)
     private var handledByUserAction = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -56,10 +57,14 @@ class InterceptionActivity : ComponentActivity() {
         setContent {
             val state by app.repository.state.collectAsState(initial = OneSecState())
 
-            LaunchedEffect(targetPackage) {
-                val resolved = app.installedAppsProvider.loadAppLabel(targetPackage)
-                if (!resolved.isNullOrBlank()) {
-                    appLabel = resolved
+            LaunchedEffect(targetPackage, isPreview) {
+                if (isPreview) {
+                    appLabel = "Preview"
+                } else {
+                    val resolved = app.installedAppsProvider.loadAppLabel(targetPackage)
+                    if (!resolved.isNullOrBlank()) {
+                        appLabel = resolved
+                    }
                 }
             }
 
@@ -99,13 +104,18 @@ class InterceptionActivity : ComponentActivity() {
 
         targetPackage = pkg
         delaySeconds = PauseConfigResolver.clampDelaySeconds(delay)
-        appLabel = pkg.substringAfterLast('.')
+        isPreview = intent?.getBooleanExtra(InterceptionContract.EXTRA_IS_PREVIEW, false) ?: false
+        appLabel = if (isPreview) "Preview" else pkg.substringAfterLast('.')
         return true
     }
 
     private fun handleLeave() {
         if (handledByUserAction) return
         handledByUserAction = true
+        if (isPreview) {
+            finish()
+            return
+        }
         val app = OneSecApp.from(this)
         app.interceptionEngine.onUserLeft(targetPackage)
         app.appScope.launch {
@@ -122,6 +132,10 @@ class InterceptionActivity : ComponentActivity() {
     private fun handleContinue(cooldownMinutes: Int) {
         if (handledByUserAction) return
         handledByUserAction = true
+        if (isPreview) {
+            finish()
+            return
+        }
         val app = OneSecApp.from(this)
         app.interceptionEngine.onUserContinued(targetPackage, cooldownMinutes)
         app.appScope.launch {
