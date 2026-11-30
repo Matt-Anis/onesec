@@ -151,10 +151,11 @@ fun PerAppDelayOverlay(
                 }
 
                 if (onRemove != null) {
+                    OneSecHairline()
                     OneSecButton(
-                        label = "Stop guarding $appLabel",
+                        label = "Remove $appLabel from guard",
                         onClick = onRemove,
-                        style = OneSecButtonStyle.Ghost,
+                        style = OneSecButtonStyle.Destructive,
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }

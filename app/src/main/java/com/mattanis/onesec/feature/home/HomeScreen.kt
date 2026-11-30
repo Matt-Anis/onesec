@@ -212,29 +212,11 @@ fun HomeScreen(
 
                 if (activeGuarded.isNotEmpty()) {
                     item(key = "guarded_header") {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            OneSecText(
-                                text = "GUARDED · ${activeGuarded.size}",
-                                style = typography.label,
-                                color = colors.inkTertiary,
-                            )
-                            OneSecText(
-                                text = "Add / Edit",
-                                style = typography.caption,
-                                color = colors.accent,
-                                modifier = Modifier
-                                    .clickable(
-                                        interactionSource = remember { MutableInteractionSource() },
-                                        indication = null,
-                                        onClick = onOpenAppPicker,
-                                    )
-                                    .padding(vertical = 2.dp),
-                            )
-                        }
+                        OneSecText(
+                            text = "GUARDED · ${activeGuarded.size}",
+                            style = typography.label,
+                            color = colors.inkTertiary,
+                        )
                         Spacer(modifier = Modifier.height(10.dp))
                         OneSecHairline()
                     }
@@ -255,16 +237,27 @@ fun HomeScreen(
                         )
                         OneSecHairline()
                     }
-                } else {
-                    item(key = "empty_cta") {
-                        OneSecButton(
-                            label = "Select apps to guard",
-                            onClick = onOpenAppPicker,
-                            style = OneSecButtonStyle.Primary,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    }
                 }
+            }
+
+            // Thumb-friendly bottom action bar to add/manage guarded apps
+            OneSecHairline()
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(colors.canvas)
+                    .padding(horizontal = spacing.screenHorizontal, vertical = 12.dp),
+            ) {
+                OneSecButton(
+                    label = if (activeGuarded.isEmpty()) "+ Add apps to guard" else "+ Add apps",
+                    onClick = onOpenAppPicker,
+                    style = if (activeGuarded.isEmpty()) {
+                        OneSecButtonStyle.Primary
+                    } else {
+                        OneSecButtonStyle.Secondary
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                )
             }
         }
 
