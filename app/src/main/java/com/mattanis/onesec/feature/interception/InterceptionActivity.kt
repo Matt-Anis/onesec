@@ -162,6 +162,7 @@ class InterceptionActivity : ComponentActivity() {
         val app = OneSecApp.from(this)
         val eventId = currentEventId
         app.interceptionEngine.onUserContinued(targetPackage, cooldownMinutes)
+        app.usageTracker.onAppEntered(targetPackage)
         app.appScope.launch {
             app.analyticsRepository.updateOutcome(eventId, InterceptionOutcome.CONTINUED)
             app.repository.recordContinuedSession()

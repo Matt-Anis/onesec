@@ -14,6 +14,7 @@ import com.mattanis.onesec.core.data.OneSecRepository
 import com.mattanis.onesec.core.data.RoomAnalyticsRepository
 import com.mattanis.onesec.core.data.RoomLimitRepository
 import com.mattanis.onesec.core.data.db.OneSecDatabase
+import com.mattanis.onesec.service.ForegroundUsageTracker
 import com.mattanis.onesec.service.InterceptionEngine
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -52,6 +53,10 @@ class OneSecApp : Application() {
 
     val interceptionEngine: InterceptionEngine by lazy {
         InterceptionEngine(selfPackageName = packageName)
+    }
+
+    val usageTracker: ForegroundUsageTracker by lazy {
+        ForegroundUsageTracker()
     }
 
     companion object {
