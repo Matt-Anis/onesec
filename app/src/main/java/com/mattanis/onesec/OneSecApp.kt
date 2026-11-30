@@ -5,10 +5,13 @@ import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.preferencesDataStore
+import com.mattanis.onesec.core.data.AnalyticsRepository
 import com.mattanis.onesec.core.data.AndroidInstalledAppsProvider
 import com.mattanis.onesec.core.data.DataStoreOneSecRepository
 import com.mattanis.onesec.core.data.InstalledAppsProvider
 import com.mattanis.onesec.core.data.OneSecRepository
+import com.mattanis.onesec.core.data.RoomAnalyticsRepository
+import com.mattanis.onesec.core.data.db.OneSecDatabase
 import com.mattanis.onesec.service.InterceptionEngine
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -21,8 +24,16 @@ private val Context.oneSecDataStore: DataStore<Preferences> by preferencesDataSt
 class OneSecApp : Application() {
     val appScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
+    val database: OneSecDatabase by lazy {
+        OneSecDatabase.build(applicationContext)
+    }
+
     val repository: OneSecRepository by lazy {
         DataStoreOneSecRepository(applicationContext.oneSecDataStore)
+    }
+
+    val analyticsRepository: AnalyticsRepository by lazy {
+        RoomAnalyticsRepository(database.interceptionEventDao())
     }
 
     val installedAppsProvider: InstalledAppsProvider by lazy {

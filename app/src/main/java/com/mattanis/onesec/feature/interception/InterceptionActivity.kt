@@ -12,9 +12,12 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.mattanis.onesec.OneSecApp
+import com.mattanis.onesec.core.analytics.AppAttemptSummary
+import com.mattanis.onesec.core.analytics.InterceptionOutcome
 import com.mattanis.onesec.core.designsystem.theme.OneSecTheme
 import com.mattanis.onesec.core.model.OneSecState
 import com.mattanis.onesec.core.model.PauseConfigResolver
@@ -28,6 +31,9 @@ class InterceptionActivity : ComponentActivity() {
     private var delaySeconds by mutableIntStateOf(PauseSettings.DEFAULT_GLOBAL_DELAY_SECONDS)
     private var appLabel by mutableStateOf("")
     private var isPreview by mutableStateOf(false)
+    private var sessionNonce by mutableIntStateOf(0)
+    private var currentEventId by mutableLongStateOf(0L)
+    private var attemptSummary by mutableStateOf<AppAttemptSummary?>(null)
     private var handledByUserAction = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -57,14 +63,22 @@ class InterceptionActivity : ComponentActivity() {
         setContent {
             val state by app.repository.state.collectAsState(initial = OneSecState())
 
-            LaunchedEffect(targetPackage, isPreview) {
+            LaunchedEffect(targetPackage, isPreview, sessionNonce) {
                 if (isPreview) {
                     appLabel = "Preview"
+                    currentEventId = 0L
+                    attemptSummary = AppAttemptSummary(attemptsLast24h = 4, attemptsLast7d = 19)
                 } else {
                     val resolved = app.installedAppsProvider.loadAppLabel(targetPackage)
                     if (!resolved.isNullOrBlank()) {
                         appLabel = resolved
                     }
+                    val eventId = app.analyticsRepository.recordAttemptStart(
+                        packageName = targetPackage,
+                        delaySeconds = delaySeconds,
+                    )
+                    currentEventId = eventId
+                    attemptSummary = app.analyticsRepository.getAppAttemptSummary(targetPackage)
                 }
             }
 
@@ -73,6 +87,8 @@ class InterceptionActivity : ComponentActivity() {
                     appLabel = appLabel.ifBlank { targetPackage },
                     totalDelaySeconds = delaySeconds,
                     cooldownMinutes = state.settings.cooldownMinutes,
+                    attemptSummary = attemptSummary,
+                    sessionKey = sessionNonce,
                     onLeave = { handleLeave() },
                     onContinue = { handleContinue(state.settings.cooldownMinutes) },
                 )
@@ -88,7 +104,7 @@ class InterceptionActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
-        if (!handledByUserAction && targetPackage.isNotBlank()) {
+        if (!handledByUserAction && targetPackage.isNotBlank() && !isPreview) {
             OneSecApp.from(this).interceptionEngine.onInterceptionDismissed(targetPackage)
         }
         super.onDestroy()
@@ -106,6 +122,9 @@ class InterceptionActivity : ComponentActivity() {
         delaySeconds = PauseConfigResolver.clampDelaySeconds(delay)
         isPreview = intent?.getBooleanExtra(InterceptionContract.EXTRA_IS_PREVIEW, false) ?: false
         appLabel = if (isPreview) "Preview" else pkg.substringAfterLast('.')
+        currentEventId = 0L
+        attemptSummary = null
+        sessionNonce += 1
         return true
     }
 
@@ -117,8 +136,10 @@ class InterceptionActivity : ComponentActivity() {
             return
         }
         val app = OneSecApp.from(this)
+        val eventId = currentEventId
         app.interceptionEngine.onUserLeft(targetPackage)
         app.appScope.launch {
+            app.analyticsRepository.updateOutcome(eventId, InterceptionOutcome.LEFT)
             app.repository.recordMindfulExit()
         }
         val homeIntent = Intent(Intent.ACTION_MAIN).apply {
@@ -137,11 +158,12 @@ class InterceptionActivity : ComponentActivity() {
             return
         }
         val app = OneSecApp.from(this)
+        val eventId = currentEventId
         app.interceptionEngine.onUserContinued(targetPackage, cooldownMinutes)
         app.appScope.launch {
+            app.analyticsRepository.updateOutcome(eventId, InterceptionOutcome.CONTINUED)
             app.repository.recordContinuedSession()
         }
-        // Finishing this singleInstance task returns smoothly to the guarded app underneath.
         finish()
     }
 }

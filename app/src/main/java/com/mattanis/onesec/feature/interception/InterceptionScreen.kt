@@ -15,6 +15,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -36,12 +38,15 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.mattanis.onesec.core.analytics.AppAttemptSummary
 import com.mattanis.onesec.core.designsystem.component.DurationFormatting
 import com.mattanis.onesec.core.designsystem.component.OneSecButton
 import com.mattanis.onesec.core.designsystem.component.OneSecButtonStyle
 import com.mattanis.onesec.core.designsystem.component.OneSecHairline
 import com.mattanis.onesec.core.designsystem.component.OneSecProgressLine
+import com.mattanis.onesec.core.designsystem.component.OneSecSurface
 import com.mattanis.onesec.core.designsystem.component.OneSecText
+import com.mattanis.onesec.core.designsystem.component.OneSecVerticalHairline
 import com.mattanis.onesec.core.designsystem.theme.OneSecMotion
 import com.mattanis.onesec.core.designsystem.theme.OneSecTheme
 import com.mattanis.onesec.core.model.PauseConfigResolver
@@ -52,6 +57,8 @@ fun InterceptionScreen(
     appLabel: String,
     totalDelaySeconds: Int,
     cooldownMinutes: Int,
+    attemptSummary: AppAttemptSummary?,
+    sessionKey: Int = 0,
     onLeave: () -> Unit,
     onContinue: () -> Unit,
 ) {
@@ -59,9 +66,9 @@ fun InterceptionScreen(
     val spacing = OneSecTheme.spacing
     val typography = OneSecTheme.typography
 
-    var elapsedMs by remember(appLabel, totalDelaySeconds) { mutableLongStateOf(0L) }
+    var elapsedMs by remember(appLabel, totalDelaySeconds, sessionKey) { mutableLongStateOf(0L) }
 
-    LaunchedEffect(appLabel, totalDelaySeconds) {
+    LaunchedEffect(appLabel, totalDelaySeconds, sessionKey) {
         val totalMs = totalDelaySeconds.coerceAtLeast(1) * 1_000L
         val startTime = System.currentTimeMillis()
         while (true) {
@@ -105,7 +112,7 @@ fun InterceptionScreen(
     ) {
         // Subtle architectural breathing ring in the background
         Canvas(modifier = Modifier.fillMaxSize()) {
-            val center = Offset(size.width / 2f, size.height * 0.44f)
+            val center = Offset(size.width / 2f, size.height * 0.42f)
             val baseRadius = size.minDimension * 0.34f
             drawCircle(
                 color = colors.accent.copy(alpha = if (snapshot.isComplete) 0.06f else breathAlpha * 0.35f),
@@ -152,7 +159,7 @@ fun InterceptionScreen(
                 OneSecHairline()
             }
 
-            // Centerpiece ritual statement + countdown
+            // Centerpiece ritual statement + countdown + 24h / 7d attempt awareness
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -182,7 +189,7 @@ fun InterceptionScreen(
                     )
                 }
 
-                Spacer(modifier = Modifier.height(28.dp))
+                Spacer(modifier = Modifier.height(24.dp))
 
                 OneSecText(
                     text = if (snapshot.isComplete) {
@@ -195,12 +202,20 @@ fun InterceptionScreen(
                     textAlign = TextAlign.Center,
                 )
 
-                Spacer(modifier = Modifier.height(28.dp))
+                Spacer(modifier = Modifier.height(24.dp))
 
                 OneSecProgressLine(
                     progress = snapshot.progress,
                     progressColor = if (snapshot.isComplete) colors.inkSecondary else colors.accent,
                 )
+
+                if (attemptSummary != null) {
+                    Spacer(modifier = Modifier.height(28.dp))
+                    AttemptAwarenessStrip(
+                        summary = attemptSummary,
+                        appLabel = appLabel,
+                    )
+                }
             }
 
             // Bottom calm decision area
@@ -235,7 +250,7 @@ fun InterceptionScreen(
 
                 val helperCopy = if (snapshot.isComplete) {
                     if (cooldownMinutes > 0) {
-                        "Continuing grants a ${PauseConfigResolver.formatCooldownLabel(cooldownMinutes)} grace window."
+                        "Continuing grants a ${PauseConfigResolver.formatCooldownLabel(cooldownMinutes)} window."
                     } else {
                         "Next visit will pause again."
                     }
@@ -250,6 +265,79 @@ fun InterceptionScreen(
                     textAlign = TextAlign.Center,
                     modifier = Modifier.padding(top = 4.dp),
                 )
+            }
+        }
+    }
+}
+
+@Composable
+private fun AttemptAwarenessStrip(
+    summary: AppAttemptSummary,
+    appLabel: String,
+) {
+    val colors = OneSecTheme.colors
+    val typography = OneSecTheme.typography
+
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        OneSecText(
+            text = "ATTEMPTS TO OPEN ${appLabel.uppercase()}",
+            style = typography.label,
+            color = colors.inkTertiary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        OneSecSurface(
+            contentPadding = PaddingValues(0.dp),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(IntrinsicSize.Min),
+            ) {
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(vertical = 14.dp, horizontal = 16.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    OneSecText(
+                        text = "${summary.attemptsLast24h}",
+                        style = typography.metric,
+                        color = colors.inkPrimary,
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    OneSecText(
+                        text = "PAST 24H",
+                        style = typography.label,
+                        color = colors.inkSecondary,
+                    )
+                }
+
+                OneSecVerticalHairline()
+
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(vertical = 14.dp, horizontal = 16.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    OneSecText(
+                        text = "${summary.attemptsLast7d}",
+                        style = typography.metric,
+                        color = colors.inkPrimary,
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    OneSecText(
+                        text = "PAST 7 DAYS",
+                        style = typography.label,
+                        color = colors.inkSecondary,
+                    )
+                }
             }
         }
     }
