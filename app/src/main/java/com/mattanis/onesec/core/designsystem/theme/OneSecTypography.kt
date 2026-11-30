@@ -23,6 +23,14 @@ val InterFontFamily = FontFamily(
 
 @Immutable
 data class OneSecTypography(
+    // Signature editorial accents (Instrument Serif Italic — used sparingly)
+    val brandWordmark: TextStyle = TextStyle(
+        fontFamily = InstrumentSerifFontFamily,
+        fontWeight = FontWeight.Normal,
+        fontStyle = FontStyle.Italic,
+        fontSize = 24.sp,
+        lineHeight = 28.sp,
+    ),
     val countdown: TextStyle = TextStyle(
         fontFamily = InstrumentSerifFontFamily,
         fontWeight = FontWeight.Normal,
@@ -36,38 +44,47 @@ data class OneSecTypography(
         fontFamily = InstrumentSerifFontFamily,
         fontWeight = FontWeight.Normal,
         fontStyle = FontStyle.Italic,
-        fontSize = 44.sp,
-        lineHeight = 48.sp,
+        fontSize = 42.sp,
+        lineHeight = 46.sp,
         letterSpacing = (-0.4).sp,
-    ),
-    val screenTitle: TextStyle = TextStyle(
-        fontFamily = InstrumentSerifFontFamily,
-        fontWeight = FontWeight.Normal,
-        fontStyle = FontStyle.Italic,
-        fontSize = 36.sp,
-        lineHeight = 42.sp,
-        letterSpacing = (-0.2).sp,
-    ),
-    val sectionTitle: TextStyle = TextStyle(
-        fontFamily = InstrumentSerifFontFamily,
-        fontWeight = FontWeight.Normal,
-        fontStyle = FontStyle.Italic,
-        fontSize = 24.sp,
-        lineHeight = 30.sp,
     ),
     val editorialQuote: TextStyle = TextStyle(
         fontFamily = InstrumentSerifFontFamily,
         fontWeight = FontWeight.Normal,
         fontStyle = FontStyle.Italic,
-        fontSize = 20.sp,
-        lineHeight = 27.sp,
+        fontSize = 22.sp,
+        lineHeight = 28.sp,
+    ),
+
+    // Clean UI hierarchy (Inter — crisp, restrained, modern)
+    val screenTitle: TextStyle = TextStyle(
+        fontFamily = InterFontFamily,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 24.sp,
+        lineHeight = 30.sp,
+        letterSpacing = (-0.5).sp,
+    ),
+    val sectionTitle: TextStyle = TextStyle(
+        fontFamily = InterFontFamily,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 17.sp,
+        lineHeight = 23.sp,
+        letterSpacing = (-0.2).sp,
+    ),
+    val metricLarge: TextStyle = TextStyle(
+        fontFamily = InterFontFamily,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 28.sp,
+        lineHeight = 34.sp,
+        letterSpacing = (-0.6).sp,
+        fontFeatureSettings = "tnum",
     ),
     val metric: TextStyle = TextStyle(
         fontFamily = InterFontFamily,
-        fontWeight = FontWeight.Normal,
-        fontSize = 22.sp,
-        lineHeight = 28.sp,
-        letterSpacing = (-0.2).sp,
+        fontWeight = FontWeight.Medium,
+        fontSize = 20.sp,
+        lineHeight = 26.sp,
+        letterSpacing = (-0.3).sp,
         fontFeatureSettings = "tnum",
     ),
     val bodyLarge: TextStyle = TextStyle(
@@ -93,7 +110,7 @@ data class OneSecTypography(
         fontWeight = FontWeight.Medium,
         fontSize = 11.sp,
         lineHeight = 16.sp,
-        letterSpacing = 1.1.sp,
+        letterSpacing = 0.9.sp,
     ),
     val caption: TextStyle = TextStyle(
         fontFamily = InterFontFamily,
@@ -101,6 +118,13 @@ data class OneSecTypography(
         fontSize = 12.sp,
         lineHeight = 17.sp,
         fontFeatureSettings = "tnum",
+    ),
+    val navLabel: TextStyle = TextStyle(
+        fontFamily = InterFontFamily,
+        fontWeight = FontWeight.Medium,
+        fontSize = 11.sp,
+        lineHeight = 14.sp,
+        letterSpacing = 0.2.sp,
     ),
 )
 

@@ -52,8 +52,8 @@ The UI must feel like a refined, quiet, editorial object — **never default Mat
    - Accent (Warm Champagne — used sparingly for active indicators & focus): `#C8B898`
    - Destructive / Muted Rust: `#B86B5E`
 3. **Typography**:
-   - **Display / Editorial**: **Instrument Serif Italic** (and Regular where appropriate) for screen titles, ritual statements, and the countdown centerpiece.
-   - **Functional / UI**: **Inter** (Regular, Medium) with tabular figures (`tnum`) for app lists, durations, controls, and metadata.
+   - **Primary UI (Inter)**: Use **Inter** (Regular, Medium, SemiBold with `tnum` tabular figures) for all screen titles, section headers, app lists, analytics KPIs, buttons, controls, and bottom nav labels.
+   - **Signature Accent (Instrument Serif Italic — used sparingly)**: Reserve **Instrument Serif Italic** strictly for the `onesec` brand wordmark, the full-screen interception ritual prompt & countdown centerpiece, and rare quiet empty-state reflections. Do **not** apply italic serif to regular UI headings or controls.
    - Avoid playful/goofy curves, bubbly illustrations, or emoji-heavy copy. Tone is calm, understated, and intentional.
 4. **Layout & Motion**:
    - Generous margins (`24.dp` horizontal screen gutters) and vertical breathing room.
@@ -69,15 +69,18 @@ app/src/main/java/com/mattanis/onesec/
 ├── OneSecApp.kt
 ├── MainActivity.kt
 ├── core/
-│   ├── designsystem/       # Theme, tokens, typography, custom UI primitives
-│   ├── model/              # Pure domain models (GuardedApp, PauseConfig, CooldownState)
-│   └── data/               # Repositories, DataStore/Room persistence, InstalledAppsProvider
-├── service/                # AccessibilityService + interception state machine & cooldown engine
+│   ├── analytics/          # Pure-Kotlin analytics aggregation & formatting
+│   ├── designsystem/       # Theme, tokens, typography, custom Canvas icons & UI primitives
+│   ├── model/              # Pure domain models (GuardedAppConfig, PauseSettings)
+│   └── data/               # DataStore preferences, Room SQLite DB, InstalledAppsProvider
+├── service/                # AccessibilityService + active session timer & cooldown engine
 └── feature/
-    ├── home/               # Main dashboard (guarded apps, global delay, status)
+    ├── home/               # Guard tab (status, guarded apps list, inline delay editor)
+    ├── analytics/          # Insights tab (24h/7d KPIs, 7-day chart, peak hours, per-app stats)
+    ├── settings/           # Settings tab (protection, default delay, re-check window, system)
     ├── apppicker/          # Search & select installed apps, per-app delay override
     ├── interception/       # Full-screen charcoal breathing/loading InterceptionActivity
-    └── onboarding/         # Calm guided permissions setup (Accessibility, Overlay)
+    └── onboarding/         # Calm guided permissions setup (Accessibility, Overlay, Battery)
 ```
 
 Keep domain logic (`core/model`, cooldown/interception state machine) pure Kotlin whenever possible so it is thoroughly unit-testable on the JVM without Robolectric.

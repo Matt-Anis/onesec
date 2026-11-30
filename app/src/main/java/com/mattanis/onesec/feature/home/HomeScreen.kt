@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -37,12 +36,15 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.mattanis.onesec.core.analytics.AnalyticsOverview
 import com.mattanis.onesec.core.data.InstalledApp
 import com.mattanis.onesec.core.data.InstalledAppsProvider
 import com.mattanis.onesec.core.designsystem.component.DurationFormatting
 import com.mattanis.onesec.core.designsystem.component.OneSecButton
 import com.mattanis.onesec.core.designsystem.component.OneSecButtonStyle
 import com.mattanis.onesec.core.designsystem.component.OneSecHairline
+import com.mattanis.onesec.core.designsystem.component.OneSecIcon
+import com.mattanis.onesec.core.designsystem.component.OneSecIconType
 import com.mattanis.onesec.core.designsystem.component.OneSecSurface
 import com.mattanis.onesec.core.designsystem.component.OneSecText
 import com.mattanis.onesec.core.designsystem.theme.OneSecMotion
@@ -57,12 +59,12 @@ import com.mattanis.onesec.service.PermissionStatus
 @Composable
 fun HomeScreen(
     state: OneSecState,
+    overview: AnalyticsOverview,
     permissionStatus: PermissionStatus,
     installedAppsProvider: InstalledAppsProvider,
     onSetCustomDelay: (packageName: String, customDelaySeconds: Int?) -> Unit,
     onUnguardApp: (packageName: String) -> Unit,
     onOpenAppPicker: () -> Unit,
-    onOpenSettings: () -> Unit,
     onOpenPermissions: () -> Unit,
 ) {
     val colors = OneSecTheme.colors
@@ -81,122 +83,106 @@ fun HomeScreen(
             (installedAppMap[cfg.packageName]?.label ?: cfg.packageName).lowercase()
         }
     }
+    val attempts24hByPkg = remember(overview.appBreakdown) {
+        overview.appBreakdown.associate { it.packageName to it.attemptsLast24h }
+    }
 
     val isActive = permissionStatus.allCorePermissionsGranted &&
         state.settings.guardingEnabled &&
         activeGuarded.isNotEmpty()
+
+    val statusText = when {
+        !permissionStatus.allCorePermissionsGranted -> "Setup needed"
+        !state.settings.guardingEnabled -> "Paused"
+        activeGuarded.isEmpty() -> "Idle"
+        else -> "Active"
+    }
 
     Box(modifier = Modifier.fillMaxSize()) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .background(colors.canvas)
-                .statusBarsPadding()
-                .navigationBarsPadding(),
+                .statusBarsPadding(),
         ) {
-            // Minimal top bar: wordmark + status dot on left, Settings on right
+            // Top bar: signature italic wordmark on left, understated status indicator on right
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = spacing.screenHorizontal, vertical = 18.dp),
+                    .padding(horizontal = spacing.screenHorizontal, vertical = 16.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                OneSecText(
+                    text = "onesec",
+                    style = typography.brandWordmark,
+                    color = colors.inkPrimary,
+                )
+
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    OneSecText(
-                        text = "onesec",
-                        style = typography.sectionTitle,
-                        color = colors.inkPrimary,
-                    )
                     Box(
                         modifier = Modifier
                             .size(6.dp)
                             .clip(CircleShape)
                             .background(if (isActive) colors.accent else colors.inkTertiary),
                     )
+                    OneSecText(
+                        text = statusText,
+                        style = typography.caption,
+                        color = if (isActive) colors.accent else colors.inkSecondary,
+                    )
                 }
-
-                OneSecText(
-                    text = "Settings",
-                    style = typography.bodyMedium,
-                    color = colors.inkSecondary,
-                    modifier = Modifier
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null,
-                            onClick = onOpenSettings,
-                        )
-                        .padding(vertical = 4.dp, horizontal = 2.dp),
-                )
             }
 
             OneSecHairline()
 
-            // Quiet scrollable body — hero statement + guarded apps ONLY
             LazyColumn(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth(),
                 contentPadding = PaddingValues(
                     horizontal = spacing.screenHorizontal,
-                    vertical = 28.dp,
+                    vertical = 24.dp,
                 ),
             ) {
                 item(key = "hero") {
                     val headline = when {
-                        !permissionStatus.allCorePermissionsGranted -> "Finish setup to begin."
-                        !state.settings.guardingEnabled -> "Guarding is paused."
-                        activeGuarded.isEmpty() -> "Choose an app to pause."
-                        else -> "${DurationFormatting.formatVerbose(state.settings.globalDelaySeconds)} before opening."
+                        !permissionStatus.allCorePermissionsGranted -> "Finish setup to begin"
+                        !state.settings.guardingEnabled -> "Guarding is paused"
+                        activeGuarded.isEmpty() -> "Choose apps to pause"
+                        else -> "${DurationFormatting.formatVerbose(state.settings.globalDelaySeconds)} before opening"
                     }
 
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = null,
-                                onClick = {
-                                    if (!permissionStatus.allCorePermissionsGranted) {
-                                        onOpenPermissions()
-                                    } else {
-                                        onOpenSettings()
-                                    }
-                                },
-                            ),
-                    ) {
-                        OneSecText(
-                            text = headline,
-                            style = typography.screenTitle,
-                            color = colors.inkPrimary,
-                        )
-
-                        val subline = when {
-                            !permissionStatus.allCorePermissionsGranted ->
-                                "Accessibility & display permissions required"
-                            !state.settings.guardingEnabled ->
-                                "Resume anytime in Settings"
-                            state.stats.mindfulExits > 0 ->
-                                "${state.stats.mindfulExits} mindful ${if (state.stats.mindfulExits == 1) "exit" else "exits"}"
-                            activeGuarded.isNotEmpty() ->
-                                "Tap an app below to customize its delay"
-                            else ->
-                                "A calm pause interrupts automatic scrolling."
-                        }
-
-                        Spacer(modifier = Modifier.height(8.dp))
-                        OneSecText(
-                            text = subline,
-                            style = typography.body,
-                            color = colors.inkSecondary,
-                        )
+                    val subline = when {
+                        !permissionStatus.allCorePermissionsGranted ->
+                            "Grant Accessibility & display permissions so guarded apps pause automatically."
+                        !state.settings.guardingEnabled ->
+                            "Re-enable anytime in Settings."
+                        overview.attemptsLast24h > 0 ->
+                            "${overview.attemptsLast24h} attempts in 24h · ${overview.resistedLast24h} walked away"
+                        activeGuarded.isNotEmpty() ->
+                            "Tap an app below to customize its pause or remove it."
+                        else ->
+                            "Add distracting apps to place a calm pause between impulse and scrolling."
                     }
+
+                    OneSecText(
+                        text = headline,
+                        style = typography.screenTitle,
+                        color = colors.inkPrimary,
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    OneSecText(
+                        text = subline,
+                        style = typography.body,
+                        color = colors.inkSecondary,
+                    )
 
                     if (!permissionStatus.allCorePermissionsGranted) {
-                        Spacer(modifier = Modifier.height(20.dp))
+                        Spacer(modifier = Modifier.height(18.dp))
                         OneSecSurface(
                             borderColor = colors.accent.copy(alpha = 0.6f),
                             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
@@ -212,25 +198,43 @@ fun HomeScreen(
                                     style = typography.bodyMedium,
                                     color = colors.accent,
                                 )
-                                OneSecText(
-                                    text = "→",
-                                    style = typography.bodyMedium,
+                                OneSecIcon(
+                                    type = OneSecIconType.ChevronRight,
                                     color = colors.accent,
+                                    size = 16.dp,
                                 )
                             }
                         }
                     }
 
-                    Spacer(modifier = Modifier.height(32.dp))
+                    Spacer(modifier = Modifier.height(28.dp))
                 }
 
                 if (activeGuarded.isNotEmpty()) {
-                    item(key = "guarded_label") {
-                        OneSecText(
-                            text = "GUARDED · ${activeGuarded.size}",
-                            style = typography.label,
-                            color = colors.inkTertiary,
-                        )
+                    item(key = "guarded_header") {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            OneSecText(
+                                text = "GUARDED · ${activeGuarded.size}",
+                                style = typography.label,
+                                color = colors.inkTertiary,
+                            )
+                            OneSecText(
+                                text = "Add / Edit",
+                                style = typography.caption,
+                                color = colors.accent,
+                                modifier = Modifier
+                                    .clickable(
+                                        interactionSource = remember { MutableInteractionSource() },
+                                        indication = null,
+                                        onClick = onOpenAppPicker,
+                                    )
+                                    .padding(vertical = 2.dp),
+                            )
+                        }
                         Spacer(modifier = Modifier.height(10.dp))
                         OneSecHairline()
                     }
@@ -244,32 +248,23 @@ fun HomeScreen(
                         HomeGuardedAppRow(
                             config = config,
                             appLabel = label,
+                            attempts24h = attempts24hByPkg[config.packageName] ?: 0,
                             globalDelaySeconds = state.settings.globalDelaySeconds,
                             installedAppsProvider = installedAppsProvider,
                             onClick = { editingApp = config to label },
                         )
                         OneSecHairline()
                     }
+                } else {
+                    item(key = "empty_cta") {
+                        OneSecButton(
+                            label = "Select apps to guard",
+                            onClick = onOpenAppPicker,
+                            style = OneSecButtonStyle.Primary,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
                 }
-            }
-
-            // Quiet single-action footer
-            OneSecHairline()
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = spacing.screenHorizontal, vertical = spacing.md),
-            ) {
-                OneSecButton(
-                    label = if (activeGuarded.isEmpty()) "Select apps to guard" else "Manage apps",
-                    onClick = onOpenAppPicker,
-                    style = if (activeGuarded.isEmpty()) {
-                        OneSecButtonStyle.Primary
-                    } else {
-                        OneSecButtonStyle.Secondary
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                )
             }
         }
 
@@ -305,6 +300,7 @@ fun HomeScreen(
 private fun HomeGuardedAppRow(
     config: GuardedAppConfig,
     appLabel: String,
+    attempts24h: Int,
     globalDelaySeconds: Int,
     installedAppsProvider: InstalledAppsProvider,
     onClick: () -> Unit,
@@ -329,19 +325,28 @@ private fun HomeGuardedAppRow(
                 indication = null,
                 onClick = onClick,
             )
-            .padding(vertical = 15.dp),
+            .padding(vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         AppIconFrame(label = appLabel, icon = icon)
         Spacer(modifier = Modifier.width(14.dp))
-        OneSecText(
-            text = appLabel,
-            style = typography.bodyLarge,
-            color = colors.inkPrimary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
-        )
+        Column(modifier = Modifier.weight(1f)) {
+            OneSecText(
+                text = appLabel,
+                style = typography.bodyMedium,
+                color = colors.inkPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (attempts24h > 0) {
+                Spacer(modifier = Modifier.height(2.dp))
+                OneSecText(
+                    text = "$attempts24h ${if (attempts24h == 1) "attempt" else "attempts"} in 24h",
+                    style = typography.caption,
+                    color = colors.inkTertiary,
+                )
+            }
+        }
         Spacer(modifier = Modifier.width(12.dp))
         OneSecText(
             text = DurationFormatting.formatCompact(effectiveDelay),

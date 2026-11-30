@@ -20,8 +20,7 @@ import com.mattanis.onesec.core.designsystem.theme.OneSecTheme
 fun OneSecTopBar(
     title: String,
     modifier: Modifier = Modifier,
-    leadingActionLabel: String? = null,
-    onLeadingAction: (() -> Unit)? = null,
+    onBack: (() -> Unit)? = null,
     trailingContent: (@Composable () -> Unit)? = null,
     showHairline: Boolean = true,
 ) {
@@ -33,29 +32,33 @@ fun OneSecTopBar(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = 56.dp)
+                .heightIn(min = 58.dp)
                 .padding(horizontal = spacing.screenHorizontal, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
                 modifier = Modifier.weight(1f),
             ) {
-                if (leadingActionLabel != null && onLeadingAction != null) {
-                    OneSecText(
-                        text = leadingActionLabel,
-                        style = typography.bodyMedium,
-                        color = colors.inkSecondary,
+                if (onBack != null) {
+                    Box(
                         modifier = Modifier
                             .clickable(
                                 interactionSource = remember { MutableInteractionSource() },
                                 indication = null,
-                                onClick = onLeadingAction,
+                                onClick = onBack,
                             )
-                            .padding(vertical = 4.dp),
-                    )
+                            .padding(end = 4.dp, top = 4.dp, bottom = 4.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        OneSecIcon(
+                            type = OneSecIconType.Back,
+                            color = colors.inkSecondary,
+                            size = 20.dp,
+                        )
+                    }
                 }
                 OneSecText(
                     text = title,

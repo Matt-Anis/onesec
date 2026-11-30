@@ -12,20 +12,30 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.mattanis.onesec.core.analytics.AnalyticsCalculator
+import com.mattanis.onesec.core.designsystem.component.OneSecBottomBar
+import com.mattanis.onesec.core.designsystem.component.OneSecIconType
+import com.mattanis.onesec.core.designsystem.component.OneSecNavItem
 import com.mattanis.onesec.core.designsystem.theme.OneSecMotion
 import com.mattanis.onesec.core.designsystem.theme.OneSecTheme
 import com.mattanis.onesec.core.model.OneSecState
+import com.mattanis.onesec.feature.analytics.AnalyticsScreen
 import com.mattanis.onesec.feature.apppicker.AppPickerScreen
 import com.mattanis.onesec.feature.home.HomeScreen
 import com.mattanis.onesec.feature.onboarding.PermissionsScreen
@@ -34,10 +44,14 @@ import com.mattanis.onesec.service.InterceptionContract
 import com.mattanis.onesec.service.PermissionStatusProvider
 import kotlinx.coroutines.launch
 
-private enum class OneSecDestination {
-    Home,
-    AppPicker,
+private enum class MainTab {
+    Guard,
+    Insights,
     Settings,
+}
+
+private enum class DetailScreen {
+    AppPicker,
     Permissions,
 }
 
@@ -50,32 +64,35 @@ class MainActivity : ComponentActivity() {
         )
 
         val app = OneSecApp.from(this)
+        val navItems = listOf(
+            OneSecNavItem(MainTab.Guard, "Guard", OneSecIconType.Guard),
+            OneSecNavItem(MainTab.Insights, "Insights", OneSecIconType.Insights),
+            OneSecNavItem(MainTab.Settings, "Settings", OneSecIconType.Settings),
+        )
 
         setContent {
             val state by app.repository.state.collectAsState(initial = OneSecState())
+            val allEvents by app.analyticsRepository.observeAllEvents().collectAsState(initial = emptyList())
             val scope = rememberCoroutineScope()
-            val backStack = remember { mutableStateListOf(OneSecDestination.Home) }
-            val currentDestination = backStack.last()
 
-            fun navigateTo(destination: OneSecDestination) {
-                if (backStack.lastOrNull() != destination) {
-                    backStack.add(destination)
-                }
-            }
-
-            fun popBack() {
-                if (backStack.size > 1) {
-                    backStack.removeAt(backStack.lastIndex)
-                }
-            }
-
+            var selectedTab by remember { mutableStateOf(MainTab.Guard) }
+            var activeDetail by remember { mutableStateOf<DetailScreen?>(null) }
             var permissionStatus by remember { mutableStateOf(PermissionStatusProvider.check(this)) }
+            var resumeTimestampMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
+
+            val overview = remember(allEvents, resumeTimestampMs) {
+                AnalyticsCalculator.computeOverview(
+                    events = allEvents,
+                    nowMs = maxOf(System.currentTimeMillis(), resumeTimestampMs),
+                )
+            }
 
             val lifecycleOwner = LocalLifecycleOwner.current
             DisposableEffect(lifecycleOwner) {
                 val observer = LifecycleEventObserver { _, event ->
                     if (event == Lifecycle.Event.ON_RESUME) {
                         permissionStatus = PermissionStatusProvider.check(this@MainActivity)
+                        resumeTimestampMs = System.currentTimeMillis()
                     }
                 }
                 lifecycleOwner.lifecycle.addObserver(observer)
@@ -84,105 +101,159 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
-            BackHandler(enabled = backStack.size > 1) {
-                popBack()
+            BackHandler(enabled = activeDetail != null || selectedTab != MainTab.Guard) {
+                if (activeDetail != null) {
+                    activeDetail = null
+                } else {
+                    selectedTab = MainTab.Guard
+                }
             }
 
             OneSecTheme {
-                AnimatedContent(
-                    targetState = currentDestination,
-                    transitionSpec = {
-                        fadeIn(
-                            tween(
-                                durationMillis = OneSecMotion.DurationShortMs,
-                                easing = OneSecMotion.EasingMeasured,
-                            ),
-                        ) togetherWith fadeOut(
-                            tween(
-                                durationMillis = OneSecMotion.DurationShortMs,
-                                easing = OneSecMotion.EasingMeasured,
-                            ),
-                        )
-                    },
-                    label = "onesec_nav",
-                ) { current ->
-                    when (current) {
-                        OneSecDestination.Home -> HomeScreen(
-                            state = state,
-                            permissionStatus = permissionStatus,
-                            installedAppsProvider = app.installedAppsProvider,
-                            onSetCustomDelay = { pkg, customDelay ->
-                                scope.launch { app.repository.setAppCustomDelay(pkg, customDelay) }
-                            },
-                            onUnguardApp = { pkg ->
-                                scope.launch { app.repository.setAppGuarded(pkg, false) }
-                            },
-                            onOpenAppPicker = { navigateTo(OneSecDestination.AppPicker) },
-                            onOpenSettings = { navigateTo(OneSecDestination.Settings) },
-                            onOpenPermissions = { navigateTo(OneSecDestination.Permissions) },
-                        )
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(OneSecTheme.colors.canvas),
+                ) {
+                    AnimatedContent(
+                        targetState = activeDetail,
+                        transitionSpec = {
+                            fadeIn(
+                                tween(
+                                    durationMillis = OneSecMotion.DurationShortMs,
+                                    easing = OneSecMotion.EasingMeasured,
+                                ),
+                            ) togetherWith fadeOut(
+                                tween(
+                                    durationMillis = OneSecMotion.DurationShortMs,
+                                    easing = OneSecMotion.EasingMeasured,
+                                ),
+                            )
+                        },
+                        label = "onesec_detail_transition",
+                    ) { detail ->
+                        when (detail) {
+                            DetailScreen.AppPicker -> AppPickerScreen(
+                                state = state,
+                                installedAppsProvider = app.installedAppsProvider,
+                                onToggleApp = { pkg, guarded ->
+                                    scope.launch { app.repository.setAppGuarded(pkg, guarded) }
+                                },
+                                onSetCustomDelay = { pkg, customDelay ->
+                                    scope.launch { app.repository.setAppCustomDelay(pkg, customDelay) }
+                                },
+                                onBack = { activeDetail = null },
+                            )
 
-                        OneSecDestination.Settings -> SettingsScreen(
-                            state = state,
-                            permissionStatus = permissionStatus,
-                            onToggleGuarding = { enabled ->
-                                scope.launch { app.repository.setGuardingEnabled(enabled) }
-                            },
-                            onGlobalDelayChange = { seconds ->
-                                scope.launch { app.repository.setGlobalDelaySeconds(seconds) }
-                            },
-                            onCooldownMinutesChange = { minutes ->
-                                scope.launch { app.repository.setCooldownMinutes(minutes) }
-                            },
-                            onResetOnScreenOffChange = { reset ->
-                                scope.launch { app.repository.setResetCooldownOnScreenOff(reset) }
-                            },
-                            onOpenPermissions = { navigateTo(OneSecDestination.Permissions) },
-                            onPreviewPause = {
-                                val previewIntent = InterceptionContract.createInterceptIntent(
-                                    context = this@MainActivity,
-                                    targetPackage = packageName,
-                                    delaySeconds = state.settings.globalDelaySeconds.coerceAtMost(10),
-                                    isPreview = true,
+                            DetailScreen.Permissions -> PermissionsScreen(
+                                status = permissionStatus,
+                                onOpenAccessibilitySettings = {
+                                    runCatching {
+                                        startActivity(PermissionStatusProvider.accessibilitySettingsIntent())
+                                    }
+                                },
+                                onOpenOverlaySettings = {
+                                    runCatching {
+                                        startActivity(
+                                            PermissionStatusProvider.overlaySettingsIntent(this@MainActivity),
+                                        )
+                                    }
+                                },
+                                onOpenBatterySettings = {
+                                    runCatching {
+                                        startActivity(PermissionStatusProvider.batteryOptimizationSettingsIntent())
+                                    }
+                                },
+                                onDone = { activeDetail = null },
+                            )
+
+                            null -> Column(modifier = Modifier.fillMaxSize()) {
+                                Box(modifier = Modifier.weight(1f)) {
+                                    AnimatedContent(
+                                        targetState = selectedTab,
+                                        transitionSpec = {
+                                            fadeIn(
+                                                tween(
+                                                    durationMillis = OneSecMotion.DurationShortMs,
+                                                    easing = OneSecMotion.EasingMeasured,
+                                                ),
+                                            ) togetherWith fadeOut(
+                                                tween(
+                                                    durationMillis = OneSecMotion.DurationShortMs,
+                                                    easing = OneSecMotion.EasingMeasured,
+                                                ),
+                                            )
+                                        },
+                                        label = "onesec_tab_transition",
+                                    ) { tab ->
+                                        when (tab) {
+                                            MainTab.Guard -> HomeScreen(
+                                                state = state,
+                                                overview = overview,
+                                                permissionStatus = permissionStatus,
+                                                installedAppsProvider = app.installedAppsProvider,
+                                                onSetCustomDelay = { pkg, customDelay ->
+                                                    scope.launch {
+                                                        app.repository.setAppCustomDelay(pkg, customDelay)
+                                                    }
+                                                },
+                                                onUnguardApp = { pkg ->
+                                                    scope.launch {
+                                                        app.repository.setAppGuarded(pkg, false)
+                                                    }
+                                                },
+                                                onOpenAppPicker = { activeDetail = DetailScreen.AppPicker },
+                                                onOpenPermissions = { activeDetail = DetailScreen.Permissions },
+                                            )
+
+                                            MainTab.Insights -> AnalyticsScreen(
+                                                overview = overview,
+                                                installedAppsProvider = app.installedAppsProvider,
+                                            )
+
+                                            MainTab.Settings -> SettingsScreen(
+                                                state = state,
+                                                permissionStatus = permissionStatus,
+                                                hasAnalyticsHistory = overview.totalAttempts > 0,
+                                                onToggleGuarding = { enabled ->
+                                                    scope.launch { app.repository.setGuardingEnabled(enabled) }
+                                                },
+                                                onGlobalDelayChange = { seconds ->
+                                                    scope.launch { app.repository.setGlobalDelaySeconds(seconds) }
+                                                },
+                                                onCooldownMinutesChange = { minutes ->
+                                                    scope.launch { app.repository.setCooldownMinutes(minutes) }
+                                                },
+                                                onResetOnScreenOffChange = { reset ->
+                                                    scope.launch {
+                                                        app.repository.setResetCooldownOnScreenOff(reset)
+                                                    }
+                                                },
+                                                onOpenPermissions = { activeDetail = DetailScreen.Permissions },
+                                                onPreviewPause = {
+                                                    val previewIntent = InterceptionContract.createInterceptIntent(
+                                                        context = this@MainActivity,
+                                                        targetPackage = packageName,
+                                                        delaySeconds = state.settings.globalDelaySeconds.coerceAtMost(10),
+                                                        isPreview = true,
+                                                    )
+                                                    startActivity(previewIntent)
+                                                },
+                                                onClearAnalytics = {
+                                                    scope.launch { app.analyticsRepository.clearAll() }
+                                                },
+                                            )
+                                        }
+                                    }
+                                }
+
+                                OneSecBottomBar(
+                                    items = navItems,
+                                    selectedRoute = selectedTab,
+                                    onSelect = { selectedTab = it },
                                 )
-                                startActivity(previewIntent)
-                            },
-                            onBack = { popBack() },
-                        )
-
-                        OneSecDestination.AppPicker -> AppPickerScreen(
-                            state = state,
-                            installedAppsProvider = app.installedAppsProvider,
-                            onToggleApp = { pkg, guarded ->
-                                scope.launch { app.repository.setAppGuarded(pkg, guarded) }
-                            },
-                            onSetCustomDelay = { pkg, customDelay ->
-                                scope.launch { app.repository.setAppCustomDelay(pkg, customDelay) }
-                            },
-                            onBack = { popBack() },
-                        )
-
-                        OneSecDestination.Permissions -> PermissionsScreen(
-                            status = permissionStatus,
-                            onOpenAccessibilitySettings = {
-                                runCatching {
-                                    startActivity(PermissionStatusProvider.accessibilitySettingsIntent())
-                                }
-                            },
-                            onOpenOverlaySettings = {
-                                runCatching {
-                                    startActivity(
-                                        PermissionStatusProvider.overlaySettingsIntent(this@MainActivity),
-                                    )
-                                }
-                            },
-                            onOpenBatterySettings = {
-                                runCatching {
-                                    startActivity(PermissionStatusProvider.batteryOptimizationSettingsIntent())
-                                }
-                            },
-                            onDone = { popBack() },
-                        )
+                            }
+                        }
                     }
                 }
             }

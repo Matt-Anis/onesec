@@ -57,10 +57,11 @@ Each milestone maps to a dedicated feature branch, atomic commits, and a merged 
 - [x] Post-wait calm choice: **Leave** (returns to home screen) vs **Continue to \<App\>** (grants cooldown session & resumes app)
 - [x] Back-button handling (exits to home rather than bypassing into target app)
 
-## M7 — Home Dashboard & Guided Onboarding (`feat/home-and-onboarding`) — PR #9
-- [x] Editorial Home screen: master guarding toggle, global default duration control, active cooldown setting, list of guarded apps with quick edit, quiet pause summary (mindful exits & rate), pause preview
+## M7 — Home Dashboard, Insights Analytics & Multi-Tab Navigation — PR #9, #11, #12, #13, #14
+- [x] Active foreground session timer re-triggering pause automatically when allowed window elapses during continuous scrolling (PR #12)
+- [x] Local Room (SQLite) analytics database storing per-app attempts & outcomes + 24h & 7-day attempt display on the waiting screen (PR #13)
+- [x] Inter-first typography restraint (Instrument Serif Italic strictly for wordmark & ritual centerpiece), bespoke charcoal bottom nav bar with custom hairline icons (`Guard` · `Insights` · `Settings`), and full `AnalyticsScreen` with 7-day chart, peak impulse hours, and per-app breakdown (PR #14)
 - [x] Minimalist permission setup flow guiding user through Accessibility Service, Display Over Other Apps, and optional unrestricted battery
-- [x] Navigation wiring (`Home` ↔ `AppPicker` ↔ `Permissions`)
 
 ## M8 — Polish, Edge Cases & Release Build (`feat/polish-and-release`)
 - [x] Screen-off broadcast receiver to reset active cooldowns (implemented in M5)

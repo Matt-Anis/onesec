@@ -73,7 +73,7 @@ fun OneSecDurationSelector(
                 )
                 OneSecText(
                     text = DurationFormatting.formatVerbose(clamped),
-                    style = OneSecTheme.typography.editorialQuote,
+                    style = OneSecTheme.typography.bodyMedium,
                     color = colors.inkPrimary,
                 )
                 StepperButton(
