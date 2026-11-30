@@ -1,0 +1,51 @@
+# Architecture Decision Records (ADRs)
+
+Concise log of key technical and product decisions so future sessions understand *why* things are built the way they are.
+
+---
+
+## ADR-001: Native Kotlin + Jetpack Compose
+- **Date**: 2026-11-30
+- **Status**: Accepted
+- **Context**: OneSec must intercept app launches reliably with low latency and low battery drain, while presenting a completely custom, non-Material minimalist UI.
+- **Decision**: Build natively with Kotlin and Jetpack Compose rather than Flutter or React Native.
+- **Consequences**: Direct access to `AccessibilityService`, `PackageManager`, `WindowManager`, and Activity launch flags without platform-channel overhead; tiny APK; full control over typography and custom Compose drawing primitives.
+
+---
+
+## ADR-002: `AccessibilityService` for App-Launch Interception
+- **Date**: 2026-11-30
+- **Status**: Accepted
+- **Context**: Android offers two main ways to detect foreground app launches: polling `UsageStatsManager` (1–2s lag, higher battery) or `AccessibilityService` receiving `TYPE_WINDOW_STATE_CHANGED` events (instant, event-driven).
+- **Decision**: Use a tightly scoped `AccessibilityService` (`accessibilityEventTypes="typeWindowStateChanged"`, `canRetrieveWindowContent="false"`) paired with `SYSTEM_ALERT_WINDOW` permission to allow launching the full-screen `InterceptionActivity` immediately on Android 10+.
+- **Consequences**: Near-instant interception with negligible battery use and minimal privacy footprint (no window content reading). Requires a clean guided onboarding flow explaining why the user must enable Accessibility & Overlay permissions.
+
+---
+
+## ADR-003: Custom Charcoal Editorial Design System (Zero Naked Material 3)
+- **Date**: 2026-11-30
+- **Status**: Accepted
+- **Context**: The user explicitly dislikes default "naked Material UI" aesthetics and wants a calm, refined charcoal aesthetic with a classy italic serif font.
+- **Decision**: Use a deep charcoal monochrome palette (`#101010` canvas, `#171717` surfaces, `#2B2B28` 1dp hairlines, `#EDEAE4` warm alabaster ink, sparse `#C8B898` champagne accent) paired with **Instrument Serif (Italic + Regular)** for editorial headings/rituals and **Inter** for functional UI text. Compose screens must use custom primitives in `core/designsystem` built directly on `androidx.compose.foundation` (`Box`, `BasicText`, `Canvas`, `clickable`) rather than stock Material 3 components.
+- **Consequences**: Visual coherence is guaranteed across every screen; future agents must follow `core/designsystem` instead of importing Material widgets.
+
+---
+
+## ADR-004: Global Default + Per-App Delay Override, Post-Wait Choice & Cooldown
+- **Date**: 2026-11-30
+- **Status**: Accepted
+- **Context**: Impulsive scrolling varies by app (e.g., 30s for Instagram, 15s for YouTube). Auto-opening an app after the timer removes the mindful exit opportunity, while re-triggering on every quick app switch becomes frustrating.
+- **Decision**:
+  1. Support a global default pause duration (e.g., 30s) with optional per-app override.
+  2. After the countdown completes, present a calm choice: **Continue to \<App\>** or **Leave** (returning to Home).
+  3. Choosing **Continue** grants a configurable cooldown/grace window (default 5 min, or until screen off) during which returning to that app will not re-trigger the wait.
+- **Consequences**: Maximizes impulse friction while keeping intentional usage humane and predictable.
+
+---
+
+## ADR-005: Feature-Branch GitHub PR Workflow & Multi-Session Handoff System
+- **Date**: 2026-11-30
+- **Status**: Accepted
+- **Context**: Development spans multiple agent sessions and requires clean git history structured by feature.
+- **Decision**: Every milestone lives on a typed branch (`chore/*`, `feat/*`, `fix/*`), uses Conventional Commits, is pushed to GitHub as a PR, and merged with `--merge --delete-branch`. Session state is tracked in `docs/HANDOFF.md` and `docs/ROADMAP.md` according to `AGENTS.md`.
+- **Consequences**: Any agent or human can audit history by feature and resume work cold in under a minute.
