@@ -67,5 +67,14 @@ Concise log of key technical and product decisions so future sessions understand
 - **Date**: 2026-11-30
 - **Status**: Accepted
 - **Context**: Applying Instrument Serif Italic across every heading and section label created visual fatigue, and packing all settings onto Home felt crowded.
-- **Decision**: Use **Inter** (Regular, Medium, SemiBold, tabular figures) across all standard UI chrome and reserve **Instrument Serif Italic** strictly as a signature editorial accent (`onesec` wordmark, breathing ritual statement & countdown, and rare quiet empty states). Organize top-level views into a bespoke charcoal bottom navigation bar (`Guard` · `Insights` · `Settings`) with custom `Canvas` hairline icons (`1.6.dp` strokes, no Material 3 pill chrome).
+- **Decision**: Use **Inter** (Regular, Medium, SemiBold, tabular figures) across all standard UI chrome and reserve **Instrument Serif Italic** strictly as a signature editorial accent (`onesec` wordmark, breathing ritual statement & countdown, and rare quiet empty states). Organize top-level views into a bespoke charcoal bottom navigation bar (`Guard` · `Limits` · `Insights` · `Settings`) with custom `Canvas` hairline icons (`1.6.dp` strokes, no Material 3 pill chrome).
 - **Consequences**: Cleaner visual hierarchy, calmer everyday scannability, and unmistakable editorial polish on the pause screen.
+
+---
+
+## ADR-008: Named App-Blocking Limit Groups & Live Accessibility Usage Tracking
+- **Date**: 2026-11-30
+- **Status**: Accepted
+- **Context**: Users need firm time limits (per hour or per day) applied either combined across a named group of apps or independently per app, with immediate mid-scroll blocking and historical stats — without requiring flaky `PACKAGE_USAGE_STATS` polling delays.
+- **Decision**: Migrate Room to v2 (`MIGRATION_1_2`) with `limit_groups`, `app_usage_sessions`, and `block_events`. Track live foreground sessions directly inside `OneSecAccessibilityService` via `ForegroundUsageTracker` (flushing on app switch, screen lock, or interception), evaluate budgets with pure-Kotlin `LimitEvaluationEngine` (clamping sessions across clock-hour and midnight boundaries), and enforce hard blocks via a live coroutine timer + full-screen `BlockedActivity` (prioritized ahead of pause delays).
+- **Consequences**: Zero additional system permissions, exact second-level mid-scroll blocking, and full local block/usage analytics across Day, Week, Month, and Avg views.

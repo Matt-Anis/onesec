@@ -5,9 +5,9 @@
 ## Current Snapshot
 
 - **Last Updated**: 2026-11-30
-- **Last Feature Merge on `main`**: PR #19 (`feat/analytics-period-stepper`)
+- **Last Feature Merge on `main`**: PR #23 (`feat/limits-ui-and-stats`)
 - **Build Health**: **GREEN** — `./gradlew testDebugUnitTest assembleDebug` passes with zero warnings (`app/build/outputs/apk/debug/app-debug.apk` freshly built)
-- **Completed Milestones**: M0 through M7 + Active Session Re-Trigger + Room SQLite Analytics + Multi-Tab Navigation
+- **Completed Milestones**: M0–M7 + Active Re-Trigger + Room Analytics v2 + Liquid/Ink Pause Screen Customization + App-Blocking Limit Groups
 - **Verified Toolchain**:
   - `ANDROID_HOME=/home/matt-anis/Android/Sdk` (platforms: `android-34`, `android-36`, `android-36.1`; build-tools up to `37.0.0`; licenses accepted)
   - `JAVA_HOME=/usr/lib/jvm/java-21-openjdk` (required; system default is OpenJDK 25)
@@ -39,7 +39,11 @@
   - **PR #16** (`feat/liquid-wordmark-polish`, `8840ce3`): Matte charcoal ghost fill, higher-contrast rising bubbles, and readable attempts line beneath `onesec`.
   - **PR #17** (`feat/pause-screen-customization`, `1e07f05`): Left-to-right `DrawnOnesecWordmark`, pause preferences in DataStore, and `PauseScreenSettingsScreen` with live preview.
   - **PR #18** (`feat/analytics-ranges-hourly-curve`, `ba470a9`): `Day`/`Week`/`Month`/`Avg` selector + continuous 24h cubic spline curve with all-time average overlay.
-  - **PR #19** (`feat/analytics-period-stepper`): Added calendar period navigation (`‹ Today · Nov 30 ›` → Yesterday & earlier days, previous 7-day weeks, and previous calendar months) with exact local calendar-day filtering and one-tap jump back to latest.
+  - **PR #19** (`feat/analytics-period-stepper`, `89390cb`): Calendar period stepper (`Today`/`Yesterday`/earlier days, weeks, and calendar months) in Insights.
+  - **PR #20** (`fix/guard-ux-destructive-remove`, `e64ab7f`): Added `OneSecButtonStyle.Destructive` for removing apps from Guard and anchored `+ Add apps` in a thumb-friendly bottom bar on the Guard tab.
+  - **PR #21** (`feat/limit-groups-db-engine`, `5f4d2cc`): Room DB v2 (`MIGRATION_1_2`) adding `limit_groups`, `app_usage_sessions`, and `block_events`, plus pure-Kotlin `LimitEvaluationEngine` (Combined vs Per-App, Hourly vs Daily) and unit tests.
+  - **PR #22** (`feat/app-blocking-enforcement`, `31eb55a`): Real-time `ForegroundUsageTracker`, live mid-scroll limit timer in `OneSecAccessibilityService`, and full-screen obsidian `BlockedActivity` with strict `Return home` exit.
+  - **PR #23** (`feat/limits-ui-and-stats`): Added 4th **Limits** tab (`OneSecIconType.Limits` hourglass icon), `LimitsScreen` (named groups with live usage progress bars & toggle), `LimitGroupEditorScreen` (name, duration, hourly/daily, combined/per-app, searchable app picker, destructive delete), and **App Limits & Blocks** analytics section in `Insights` (`LimitStatsCalculatorTest`).
 
 ---
 
