@@ -1,26 +1,28 @@
 package com.mattanis.onesec.feature.onboarding
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
 import com.mattanis.onesec.core.designsystem.component.OneSecButton
 import com.mattanis.onesec.core.designsystem.component.OneSecButtonStyle
 import com.mattanis.onesec.core.designsystem.component.OneSecHairline
-import com.mattanis.onesec.core.designsystem.component.OneSecScaffold
 import com.mattanis.onesec.core.designsystem.component.OneSecSurface
 import com.mattanis.onesec.core.designsystem.component.OneSecText
+import com.mattanis.onesec.core.designsystem.component.OneSecTopBar
 import com.mattanis.onesec.core.designsystem.theme.OneSecTheme
 import com.mattanis.onesec.service.PermissionStatus
 
@@ -35,47 +37,38 @@ fun PermissionsScreen(
     val colors = OneSecTheme.colors
     val spacing = OneSecTheme.spacing
 
-    OneSecScaffold(
-        eyebrow = "Permissions",
-        title = "Enable quiet guarding.",
-        subtitle = "Android requires two permissions so onesec can pause guarded apps the moment they open.",
-        trailingAction = {
-            OneSecButton(
-                label = "Done",
-                onClick = onDone,
-                style = OneSecButtonStyle.Secondary,
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
-            )
-        },
-        bottomBar = {
-            OneSecButton(
-                label = if (status.allCorePermissionsGranted) {
-                    "All set — return home"
-                } else {
-                    "Continue for now"
-                },
-                onClick = onDone,
-                style = if (status.allCorePermissionsGranted) {
-                    OneSecButtonStyle.Primary
-                } else {
-                    OneSecButtonStyle.Secondary
-                },
-                modifier = Modifier.fillMaxWidth(),
-            )
-        },
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(colors.canvas)
+            .statusBarsPadding()
+            .navigationBarsPadding(),
     ) {
+        OneSecTopBar(
+            title = "Permissions",
+            leadingActionLabel = "← Back",
+            onLeadingAction = onDone,
+        )
+
         Column(
             modifier = Modifier
-                .fillMaxSize()
+                .weight(1f)
+                .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = spacing.screenHorizontal, vertical = spacing.lg),
             verticalArrangement = Arrangement.spacedBy(spacing.md),
         ) {
+            OneSecText(
+                text = "Two system permissions let onesec pause guarded apps the moment they open.",
+                style = OneSecTheme.typography.body,
+                color = colors.inkSecondary,
+            )
+
             PermissionStepCard(
                 stepLabel = "01 · REQUIRED",
                 title = "Accessibility Service",
-                description = "Detects only which app just opened. onesec never reads screen text, messages, or keystrokes.",
-                hint = "In Settings, look under Downloaded apps → onesec Pause Guard.",
+                description = "Detects only which app opened. Never reads screen content or keystrokes.",
+                hint = "Under Downloaded apps → onesec Pause Guard.",
                 granted = status.accessibilityEnabled,
                 actionLabel = if (status.accessibilityEnabled) "Manage in Settings" else "Open Accessibility",
                 onAction = onOpenAccessibilitySettings,
@@ -84,7 +77,7 @@ fun PermissionsScreen(
             PermissionStepCard(
                 stepLabel = "02 · REQUIRED",
                 title = "Display over other apps",
-                description = "Permits onesec to present the full-screen charcoal pause immediately above a guarded app.",
+                description = "Allows the pause screen to appear immediately over a guarded app.",
                 hint = null,
                 granted = status.overlayGranted,
                 actionLabel = if (status.overlayGranted) "Manage in Settings" else "Allow Display Over Apps",
@@ -94,18 +87,36 @@ fun PermissionsScreen(
             PermissionStepCard(
                 stepLabel = "03 · OPTIONAL",
                 title = "Unrestricted battery",
-                description = "Prevents Android or OEM battery savers from silently stopping the pause guard in the background.",
-                hint = "Recommended on Realme, Xiaomi, OnePlus, and Samsung devices.",
+                description = "Keeps the guard running reliably in the background on OEM battery savers.",
+                hint = null,
                 granted = status.ignoringBatteryOptimizations,
                 actionLabel = if (status.ignoringBatteryOptimizations) "Unrestricted" else "Battery Settings",
                 onAction = onOpenBatterySettings,
             )
 
-            Spacer(modifier = Modifier.height(spacing.xs))
+            Spacer(modifier = Modifier.height(spacing.xxs))
             OneSecText(
-                text = "Status refreshes automatically when you return from Settings.",
+                text = "Updates automatically when you return from Settings.",
                 style = OneSecTheme.typography.caption,
                 color = colors.inkTertiary,
+            )
+        }
+
+        OneSecHairline()
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = spacing.screenHorizontal, vertical = spacing.md),
+        ) {
+            OneSecButton(
+                label = if (status.allCorePermissionsGranted) "Done" else "Continue for now",
+                onClick = onDone,
+                style = if (status.allCorePermissionsGranted) {
+                    OneSecButtonStyle.Primary
+                } else {
+                    OneSecButtonStyle.Secondary
+                },
+                modifier = Modifier.fillMaxWidth(),
             )
         }
     }

@@ -5,7 +5,7 @@
 ## Current Snapshot
 
 - **Last Updated**: 2026-11-30
-- **Last Feature Merge on `main`**: `2210045` — PR #9 (`feat/home-and-onboarding`)
+- **Last Feature Merge on `main`**: PR #11 (`refactor/minimal-navigation-ux`)
 - **Build Health**: **GREEN** — `./gradlew testDebugUnitTest assembleDebug` passes with zero warnings (`app/build/outputs/apk/debug/app-debug.apk` ready to install)
 - **Completed Milestones**: M0 through M7 (Full working MVP!)
 - **Verified Toolchain**:
@@ -29,7 +29,9 @@
   - **PR #6** (`feat/app-picker`, `8d42495`): `InstalledAppsProvider` with LRU icon cache, guarded-first `AppPickerFilter`, `AppPickerScreen` with live search and bespoke charcoal per-app delay override overlay, and `AppPickerFilterTest`.
   - **PR #7** (`feat/interception-service`, `41d2ae2`): Clock-injectable `InterceptionEngine` state machine (debounce, cooldowns, zero-cooldown single-stay sessions, screen-off reset, IME/systemUI exclusion), `OneSecAccessibilityService`, `PermissionStatusProvider`, and `InterceptionEngineTest`.
   - **PR #8** (`feat/loading-screen`, `48fd825`): `InterceptionRitual` + `InterceptionRitualTest`, full-screen charcoal breathing `InterceptionScreen`, `InterceptionActivity` (`singleInstance`, `excludeFromRecents`, Back-to-Home guard, app-scoped stat recording).
-  - **PR #9** (`feat/home-and-onboarding`, `2210045`): `HomeScreen` dashboard (master toggle, mindful-exit metrics, guarded apps list, global delay, grace window + screen-lock reset, pause preview), `PermissionsScreen` (Accessibility, Display over apps, optional unrestricted battery with OEM hints, `ON_RESUME` auto-refresh), and full navigation wiring in `MainActivity`.
+  - **PR #9** (`feat/home-and-onboarding`, `2210045`): `HomeScreen` dashboard, `PermissionsScreen`, and initial navigation wiring.
+  - **PR #10** (`docs/mvp-handoff-update`, `effa081`): Handoff update after M3–M7.
+  - **PR #11** (`refactor/minimal-navigation-ux`): Decluttered UX reorganization — stripped `HomeScreen` down to a quiet wordmark + status dot, single italic editorial headline, hairline-divided guarded apps list (tap any app for `PerAppDelayOverlay` with custom delay & unguard), and single bottom action; moved master toggle, default duration, grace window, stats summary, permissions row, and pause preview into a dedicated `SettingsScreen`; introduced compact `OneSecTopBar` across `Settings`, `AppPicker`, and `Permissions` with proper back-stack navigation.
 - **Verification**:
   - `JAVA_HOME=/usr/lib/jvm/java-21-openjdk ANDROID_HOME=/home/matt-anis/Android/Sdk ./gradlew testDebugUnitTest assembleDebug` — **PASSED** (zero warnings).
 
