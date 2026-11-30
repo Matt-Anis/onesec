@@ -9,6 +9,7 @@ import com.mattanis.onesec.core.model.BlockEventRecord
 import com.mattanis.onesec.core.model.LimitGroup
 import com.mattanis.onesec.core.model.LimitPeriod
 import com.mattanis.onesec.core.model.LimitScope
+import com.mattanis.onesec.core.model.PhoneUnlockRecord
 
 @Entity(tableName = "limit_groups")
 data class LimitGroupEntity(
@@ -107,6 +108,24 @@ data class BlockEventEntity(
         groupId = groupId,
         groupName = groupName,
         packageName = packageName,
+        timestampMs = timestampMs,
+    )
+}
+
+@Entity(
+    tableName = "phone_unlocks",
+    indices = [
+        Index(value = ["timestamp_ms"]),
+    ],
+)
+data class PhoneUnlockEntity(
+    @PrimaryKey(autoGenerate = true)
+    val id: Long = 0L,
+    @ColumnInfo(name = "timestamp_ms")
+    val timestampMs: Long,
+) {
+    fun toRecord(): PhoneUnlockRecord = PhoneUnlockRecord(
+        id = id,
         timestampMs = timestampMs,
     )
 }

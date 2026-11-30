@@ -97,4 +97,29 @@ class AndroidInstalledAppsProvider(
         drawable.draw(canvas)
         return bitmap
     }
+
+    companion object {
+        fun resolveHomeLauncherPackages(context: Context): Set<String> {
+            val pm = context.packageManager
+            val homeIntent = Intent(Intent.ACTION_MAIN).apply {
+                addCategory(Intent.CATEGORY_HOME)
+            }
+            val infos = runCatching {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    pm.queryIntentActivities(
+                        homeIntent,
+                        PackageManager.ResolveInfoFlags.of(0L),
+                    )
+                } else {
+                    @Suppress("DEPRECATION")
+                    pm.queryIntentActivities(homeIntent, 0)
+                }
+            }.getOrDefault(emptyList())
+
+            return infos
+                .mapNotNull { it.activityInfo?.packageName }
+                .filter { it.isNotBlank() && it != "android" }
+                .toSet()
+        }
+    }
 }

@@ -6,9 +6,12 @@ import com.mattanis.onesec.core.data.db.BlockEventDao
 import com.mattanis.onesec.core.data.db.BlockEventEntity
 import com.mattanis.onesec.core.data.db.LimitGroupDao
 import com.mattanis.onesec.core.data.db.LimitGroupEntity
+import com.mattanis.onesec.core.data.db.PhoneUnlockDao
+import com.mattanis.onesec.core.data.db.PhoneUnlockEntity
 import com.mattanis.onesec.core.model.AppUsageSessionRecord
 import com.mattanis.onesec.core.model.BlockEventRecord
 import com.mattanis.onesec.core.model.LimitGroup
+import com.mattanis.onesec.core.model.PhoneUnlockRecord
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
@@ -16,12 +19,14 @@ interface LimitRepository {
     fun observeGroups(): Flow<List<LimitGroup>>
     fun observeUsageSessions(): Flow<List<AppUsageSessionRecord>>
     fun observeBlockEvents(): Flow<List<BlockEventRecord>>
+    fun observePhoneUnlocks(): Flow<List<PhoneUnlockRecord>>
 
     suspend fun saveGroup(group: LimitGroup): Long
     suspend fun setGroupEnabled(groupId: Long, enabled: Boolean)
     suspend fun deleteGroup(groupId: Long)
     suspend fun recordUsageSession(packageName: String, startMs: Long, endMs: Long)
     suspend fun recordBlockEvent(groupId: Long, groupName: String, packageName: String)
+    suspend fun recordPhoneUnlock()
     suspend fun countBlocksForGroupSince(groupId: Long, sinceMs: Long): Int
     suspend fun clearHistory()
 }
@@ -30,6 +35,7 @@ class RoomLimitRepository(
     private val groupDao: LimitGroupDao,
     private val sessionDao: AppUsageSessionDao,
     private val blockDao: BlockEventDao,
+    private val unlockDao: PhoneUnlockDao,
     private val clockMs: () -> Long = { System.currentTimeMillis() },
 ) : LimitRepository {
 
@@ -41,6 +47,9 @@ class RoomLimitRepository(
 
     override fun observeBlockEvents(): Flow<List<BlockEventRecord>> =
         blockDao.observeAll().map { entities -> entities.map { it.toRecord() } }
+
+    override fun observePhoneUnlocks(): Flow<List<PhoneUnlockRecord>> =
+        unlockDao.observeAll().map { entities -> entities.map { it.toRecord() } }
 
     override suspend fun saveGroup(group: LimitGroup): Long {
         val normalized = if (group.createdAtMs <= 0L) {
@@ -81,12 +90,17 @@ class RoomLimitRepository(
         )
     }
 
+    override suspend fun recordPhoneUnlock() {
+        unlockDao.insert(PhoneUnlockEntity(timestampMs = clockMs()))
+    }
+
     override suspend fun countBlocksForGroupSince(groupId: Long, sinceMs: Long): Int =
         blockDao.countForGroupSince(groupId, sinceMs)
 
     override suspend fun clearHistory() {
         sessionDao.clearAll()
         blockDao.clearAll()
+        unlockDao.clearAll()
     }
 
     private companion object {

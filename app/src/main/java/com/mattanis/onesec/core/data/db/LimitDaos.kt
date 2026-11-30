@@ -50,3 +50,15 @@ interface BlockEventDao {
     @Query("DELETE FROM block_events")
     suspend fun clearAll()
 }
+
+@Dao
+interface PhoneUnlockDao {
+    @Insert
+    suspend fun insert(unlock: PhoneUnlockEntity): Long
+
+    @Query("SELECT * FROM phone_unlocks ORDER BY timestamp_ms DESC")
+    fun observeAll(): Flow<List<PhoneUnlockEntity>>
+
+    @Query("DELETE FROM phone_unlocks")
+    suspend fun clearAll()
+}

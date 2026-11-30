@@ -5,10 +5,12 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.os.Build
 import android.os.PowerManager
 import android.view.accessibility.AccessibilityEvent
 import android.view.inputmethod.InputMethodManager
 import com.mattanis.onesec.OneSecApp
+import com.mattanis.onesec.core.data.AndroidInstalledAppsProvider
 import com.mattanis.onesec.core.limits.LimitCheckResult
 import com.mattanis.onesec.core.limits.LimitEvaluationEngine
 import com.mattanis.onesec.core.model.AppUsageSessionRecord
@@ -36,21 +38,30 @@ class OneSecAccessibilityService : AccessibilityService() {
     @Volatile
     private var latestSessions: List<AppUsageSessionRecord> = emptyList()
 
-    private var screenOffReceiverRegistered = false
+    private var deviceStateReceiverRegistered = false
     private var sessionTimerJob: Job? = null
     private var limitTimerJob: Job? = null
+    private var launcherPackages: Set<String> = emptySet()
 
     private var lastBlockedPackage: String? = null
     private var lastBlockedAtMs: Long = 0L
 
-    private val screenOffReceiver = object : BroadcastReceiver() {
+    private val deviceStateReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
-            if (intent?.action == Intent.ACTION_SCREEN_OFF) {
-                sessionTimerJob?.cancel()
-                limitTimerJob?.cancel()
-                val app = OneSecApp.from(this@OneSecAccessibilityService)
-                flushUsageSession(app.usageTracker.stopCurrentSession())
-                app.interceptionEngine.onScreenOff(latestState.settings.resetCooldownOnScreenOff)
+            val app = OneSecApp.from(this@OneSecAccessibilityService)
+            when (intent?.action) {
+                Intent.ACTION_SCREEN_OFF -> {
+                    sessionTimerJob?.cancel()
+                    limitTimerJob?.cancel()
+                    flushUsageSession(app.usageTracker.stopCurrentSession())
+                    app.interceptionEngine.onScreenOff(latestState.settings.resetCooldownOnScreenOff)
+                }
+
+                Intent.ACTION_USER_PRESENT -> {
+                    app.appScope.launch {
+                        app.limitRepository.recordPhoneUnlock()
+                    }
+                }
             }
         }
     }
@@ -58,6 +69,7 @@ class OneSecAccessibilityService : AccessibilityService() {
     override fun onServiceConnected() {
         super.onServiceConnected()
         val app = OneSecApp.from(this)
+        launcherPackages = AndroidInstalledAppsProvider.resolveHomeLauncherPackages(this)
         serviceScope.launch {
             app.repository.state.collectLatest { state ->
                 latestState = state
@@ -88,9 +100,18 @@ class OneSecAccessibilityService : AccessibilityService() {
                 }
             }
         }
-        if (!screenOffReceiverRegistered) {
-            registerReceiver(screenOffReceiver, IntentFilter(Intent.ACTION_SCREEN_OFF))
-            screenOffReceiverRegistered = true
+        if (!deviceStateReceiverRegistered) {
+            val filter = IntentFilter().apply {
+                addAction(Intent.ACTION_SCREEN_OFF)
+                addAction(Intent.ACTION_USER_PRESENT)
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                registerReceiver(deviceStateReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+            } else {
+                @Suppress("UnspecifiedRegisterReceiverFlag")
+                registerReceiver(deviceStateReceiver, filter)
+            }
+            deviceStateReceiverRegistered = true
         }
     }
 
@@ -141,6 +162,13 @@ class OneSecAccessibilityService : AccessibilityService() {
             return
         }
 
+        // Home screen / launcher pauses active app usage tracking so idle launcher time doesn't inflate screen time
+        if (targetPackage in launcherPackages) {
+            limitTimerJob?.cancel()
+            flushUsageSession(app.usageTracker.stopCurrentSession())
+            return
+        }
+
         // 3. User is actively using this app -> start/continue foreground usage tracking & limit timer
         val completed = app.usageTracker.onAppEntered(targetPackage)
         flushUsageSession(completed)
@@ -154,9 +182,9 @@ class OneSecAccessibilityService : AccessibilityService() {
         limitTimerJob?.cancel()
         val app = OneSecApp.from(this)
         flushUsageSession(app.usageTracker.stopCurrentSession())
-        if (screenOffReceiverRegistered) {
-            runCatching { unregisterReceiver(screenOffReceiver) }
-            screenOffReceiverRegistered = false
+        if (deviceStateReceiverRegistered) {
+            runCatching { unregisterReceiver(deviceStateReceiver) }
+            deviceStateReceiverRegistered = false
         }
         serviceScope.cancel()
         super.onDestroy()
