@@ -5,7 +5,7 @@
 ## Current Snapshot
 
 - **Last Updated**: 2026-11-30
-- **Last Feature Merge on `main`**: PR #16 (`feat/liquid-wordmark-polish`)
+- **Last Feature Merge on `main`**: PR #17 (`feat/pause-screen-customization`)
 - **Build Health**: **GREEN** — `./gradlew testDebugUnitTest assembleDebug` passes with zero warnings (`app/build/outputs/apk/debug/app-debug.apk` freshly built)
 - **Completed Milestones**: M0 through M7 + Active Session Re-Trigger + Room SQLite Analytics + Multi-Tab Navigation
 - **Verified Toolchain**:
@@ -36,7 +36,8 @@
   - **PR #13** (`feat/room-analytics-db`, `0dfe3ef`): Added Room SQLite DB (`OneSecDatabase`, `InterceptionEventEntity`, `InterceptionEventDao`, `RoomAnalyticsRepository`), pure-Kotlin `AnalyticsCalculator` + unit tests, automatic attempt/outcome logging, and **Past 24h / Past 7 Days** attempt awareness strip on the waiting screen.
   - **PR #14** (`feat/nav-analytics-typography`, `558157b`): Restrained Inter-first typography, custom Canvas hairline icons + bespoke bottom nav bar (`Guard` · `Insights` · `Settings`), full `AnalyticsScreen`, and clear-history control.
   - **PR #15** (`feat/liquid-onesec-ritual`, `678574f`): Liquid-filling `onesec` waiting screen with slow-start (`t^2.4`) curve and zero ticking seconds.
-  - **PR #16** (`feat/liquid-wordmark-polish`): Replaced stroke outline with a barely visible matte charcoal ghost fill (`#201F1C`), boosted bubble contrast with obsidian core + alabaster rim/glint + surface micro-bubbles, and placed readable small attempts text (`X attempts in 24h · Y in the past week`) directly beneath `onesec`.
+  - **PR #16** (`feat/liquid-wordmark-polish`, `8840ce3`): Matte charcoal ghost fill, higher-contrast rising bubbles, and readable attempts line beneath `onesec`.
+  - **PR #17** (`feat/pause-screen-customization`): Added `PauseAnimationStyle` (`LIQUID` / `DRAW`) + `showAttemptsOnPause` + `showSecondsOnPause` persisted in DataStore, implemented left-to-right stroke-tracing `DrawnOnesecWordmark` via `PathMeasure` with nib glow, and added dedicated `PauseScreenSettingsScreen` (live looping preview, style selector, display toggles, full-screen preview) accessible from Settings → Pause screen.
 
 ---
 

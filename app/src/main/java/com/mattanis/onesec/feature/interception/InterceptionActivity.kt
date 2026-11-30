@@ -86,6 +86,9 @@ class InterceptionActivity : ComponentActivity() {
                 InterceptionScreen(
                     appLabel = appLabel.ifBlank { targetPackage },
                     totalDelaySeconds = delaySeconds,
+                    animationStyle = state.settings.animationStyle,
+                    showAttempts = state.settings.showAttemptsOnPause,
+                    showSeconds = state.settings.showSecondsOnPause,
                     attemptSummary = attemptSummary,
                     sessionKey = sessionNonce,
                     onLeave = { handleLeave() },

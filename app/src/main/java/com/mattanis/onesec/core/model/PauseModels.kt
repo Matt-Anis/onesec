@@ -2,6 +2,16 @@ package com.mattanis.onesec.core.model
 
 import com.mattanis.onesec.core.designsystem.component.DurationFormatting
 
+enum class PauseAnimationStyle {
+    LIQUID,
+    DRAW;
+
+    companion object {
+        fun fromRaw(raw: String?): PauseAnimationStyle =
+            entries.firstOrNull { it.name.equals(raw, ignoreCase = true) } ?: LIQUID
+    }
+}
+
 data class GuardedAppConfig(
     val packageName: String,
     val enabled: Boolean = true,
@@ -13,6 +23,9 @@ data class PauseSettings(
     val cooldownMinutes: Int = DEFAULT_COOLDOWN_MINUTES,
     val resetCooldownOnScreenOff: Boolean = true,
     val guardingEnabled: Boolean = true,
+    val animationStyle: PauseAnimationStyle = PauseAnimationStyle.LIQUID,
+    val showAttemptsOnPause: Boolean = true,
+    val showSecondsOnPause: Boolean = false,
 ) {
     companion object {
         const val DEFAULT_GLOBAL_DELAY_SECONDS: Int = 30
