@@ -43,6 +43,7 @@ import com.mattanis.onesec.core.designsystem.component.OneSecTopBar
 import com.mattanis.onesec.core.designsystem.theme.OneSecMotion
 import com.mattanis.onesec.core.designsystem.theme.OneSecTheme
 import com.mattanis.onesec.core.model.OneSecState
+import com.mattanis.onesec.core.model.PauseAnimationStyle
 import com.mattanis.onesec.core.model.PauseSettings
 import com.mattanis.onesec.service.PermissionStatus
 
@@ -55,8 +56,8 @@ fun SettingsScreen(
     onGlobalDelayChange: (Int) -> Unit,
     onCooldownMinutesChange: (Int) -> Unit,
     onResetOnScreenOffChange: (Boolean) -> Unit,
+    onOpenPauseScreenSettings: () -> Unit,
     onOpenPermissions: () -> Unit,
-    onPreviewPause: () -> Unit,
     onClearAnalytics: () -> Unit,
 ) {
     val colors = OneSecTheme.colors
@@ -179,15 +180,27 @@ fun SettingsScreen(
                 }
             }
 
-            // 4. System & data
+            // 4. Pause screen & system
             Column(verticalArrangement = Arrangement.spacedBy(spacing.sm)) {
                 OneSecText(
-                    text = "SYSTEM",
+                    text = "APPEARANCE & SYSTEM",
                     style = typography.label,
                     color = colors.inkTertiary,
                 )
                 OneSecSurface(contentPadding = PaddingValues(0.dp)) {
                     Column(modifier = Modifier.fillMaxWidth()) {
+                        SettingsActionRow(
+                            label = "Pause screen",
+                            trailingLabel = when (state.settings.animationStyle) {
+                                PauseAnimationStyle.LIQUID -> "Liquid fill"
+                                PauseAnimationStyle.DRAW -> "Ink draw"
+                            },
+                            highlightTrailing = false,
+                            onClick = onOpenPauseScreenSettings,
+                        )
+                        OneSecHairline(
+                            modifier = Modifier.padding(horizontal = spacing.cardPadding),
+                        )
                         SettingsActionRow(
                             label = "Permissions",
                             trailingLabel = if (permissionStatus.allCorePermissionsGranted) {
@@ -197,15 +210,6 @@ fun SettingsScreen(
                             },
                             highlightTrailing = !permissionStatus.allCorePermissionsGranted,
                             onClick = onOpenPermissions,
-                        )
-                        OneSecHairline(
-                            modifier = Modifier.padding(horizontal = spacing.cardPadding),
-                        )
-                        SettingsActionRow(
-                            label = "Preview pause screen",
-                            trailingLabel = null,
-                            highlightTrailing = false,
-                            onClick = onPreviewPause,
                         )
                         if (hasAnalyticsHistory) {
                             OneSecHairline(

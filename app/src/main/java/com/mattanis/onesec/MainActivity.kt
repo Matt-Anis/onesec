@@ -39,6 +39,7 @@ import com.mattanis.onesec.feature.analytics.AnalyticsScreen
 import com.mattanis.onesec.feature.apppicker.AppPickerScreen
 import com.mattanis.onesec.feature.home.HomeScreen
 import com.mattanis.onesec.feature.onboarding.PermissionsScreen
+import com.mattanis.onesec.feature.settings.PauseScreenSettingsScreen
 import com.mattanis.onesec.feature.settings.SettingsScreen
 import com.mattanis.onesec.service.InterceptionContract
 import com.mattanis.onesec.service.PermissionStatusProvider
@@ -53,6 +54,7 @@ private enum class MainTab {
 private enum class DetailScreen {
     AppPicker,
     Permissions,
+    PauseScreenSettings,
 }
 
 class MainActivity : ComponentActivity() {
@@ -167,6 +169,29 @@ class MainActivity : ComponentActivity() {
                                 onDone = { activeDetail = null },
                             )
 
+                            DetailScreen.PauseScreenSettings -> PauseScreenSettingsScreen(
+                                settings = state.settings,
+                                onSelectAnimationStyle = { style ->
+                                    scope.launch { app.repository.setPauseAnimationStyle(style) }
+                                },
+                                onToggleShowAttempts = { show ->
+                                    scope.launch { app.repository.setShowAttemptsOnPause(show) }
+                                },
+                                onToggleShowSeconds = { show ->
+                                    scope.launch { app.repository.setShowSecondsOnPause(show) }
+                                },
+                                onPreviewFullScreen = {
+                                    val previewIntent = InterceptionContract.createInterceptIntent(
+                                        context = this@MainActivity,
+                                        targetPackage = packageName,
+                                        delaySeconds = state.settings.globalDelaySeconds.coerceAtMost(10),
+                                        isPreview = true,
+                                    )
+                                    startActivity(previewIntent)
+                                },
+                                onBack = { activeDetail = null },
+                            )
+
                             null -> Column(modifier = Modifier.fillMaxSize()) {
                                 Box(modifier = Modifier.weight(1f)) {
                                     AnimatedContent(
@@ -229,16 +254,10 @@ class MainActivity : ComponentActivity() {
                                                         app.repository.setResetCooldownOnScreenOff(reset)
                                                     }
                                                 },
-                                                onOpenPermissions = { activeDetail = DetailScreen.Permissions },
-                                                onPreviewPause = {
-                                                    val previewIntent = InterceptionContract.createInterceptIntent(
-                                                        context = this@MainActivity,
-                                                        targetPackage = packageName,
-                                                        delaySeconds = state.settings.globalDelaySeconds.coerceAtMost(10),
-                                                        isPreview = true,
-                                                    )
-                                                    startActivity(previewIntent)
+                                                onOpenPauseScreenSettings = {
+                                                    activeDetail = DetailScreen.PauseScreenSettings
                                                 },
+                                                onOpenPermissions = { activeDetail = DetailScreen.Permissions },
                                                 onClearAnalytics = {
                                                     scope.launch { app.analyticsRepository.clearAll() }
                                                 },
