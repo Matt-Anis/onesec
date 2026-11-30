@@ -1,6 +1,7 @@
 package com.mattanis.onesec.core.data
 
 import com.mattanis.onesec.core.model.OneSecState
+import com.mattanis.onesec.core.model.PauseAnimationStyle
 import kotlinx.coroutines.flow.Flow
 
 interface OneSecRepository {
@@ -10,6 +11,9 @@ interface OneSecRepository {
     suspend fun setGlobalDelaySeconds(seconds: Int)
     suspend fun setCooldownMinutes(minutes: Int)
     suspend fun setResetCooldownOnScreenOff(reset: Boolean)
+    suspend fun setPauseAnimationStyle(style: PauseAnimationStyle)
+    suspend fun setShowAttemptsOnPause(show: Boolean)
+    suspend fun setShowSecondsOnPause(show: Boolean)
     suspend fun setAppGuarded(packageName: String, guarded: Boolean)
     suspend fun setAppCustomDelay(packageName: String, customDelaySeconds: Int?)
     suspend fun recordMindfulExit()

@@ -1,6 +1,7 @@
 package com.mattanis.onesec.core.data
 
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import com.mattanis.onesec.core.model.PauseAnimationStyle
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.TestScope
@@ -38,11 +39,17 @@ class DataStoreOneSecRepositoryTest {
         assertEquals(30, initial.settings.globalDelaySeconds)
         assertEquals(5, initial.settings.cooldownMinutes)
         assertTrue(initial.settings.guardingEnabled)
+        assertEquals(PauseAnimationStyle.LIQUID, initial.settings.animationStyle)
+        assertTrue(initial.settings.showAttemptsOnPause)
+        assertFalse(initial.settings.showSecondsOnPause)
         assertTrue(initial.guardedApps.isEmpty())
 
         repo.setGlobalDelaySeconds(45)
         repo.setCooldownMinutes(10)
         repo.setResetCooldownOnScreenOff(false)
+        repo.setPauseAnimationStyle(PauseAnimationStyle.DRAW)
+        repo.setShowAttemptsOnPause(false)
+        repo.setShowSecondsOnPause(true)
         repo.setAppGuarded("com.instagram.android", true)
         repo.setAppCustomDelay("com.instagram.android", 20)
         repo.recordMindfulExit()
@@ -53,6 +60,9 @@ class DataStoreOneSecRepositoryTest {
         assertEquals(45, updated.settings.globalDelaySeconds)
         assertEquals(10, updated.settings.cooldownMinutes)
         assertFalse(updated.settings.resetCooldownOnScreenOff)
+        assertEquals(PauseAnimationStyle.DRAW, updated.settings.animationStyle)
+        assertFalse(updated.settings.showAttemptsOnPause)
+        assertTrue(updated.settings.showSecondsOnPause)
         assertEquals(20, updated.guardedApps["com.instagram.android"]?.customDelaySeconds)
         assertTrue(updated.guardedApps["com.instagram.android"]?.enabled == true)
         assertEquals(2, updated.stats.mindfulExits)
