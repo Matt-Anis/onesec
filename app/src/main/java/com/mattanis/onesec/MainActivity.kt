@@ -232,7 +232,8 @@ class MainActivity : ComponentActivity() {
                                             )
 
                                             MainTab.Insights -> AnalyticsScreen(
-                                                overview = overview,
+                                                events = allEvents,
+                                                referenceNowMs = resumeTimestampMs,
                                                 installedAppsProvider = app.installedAppsProvider,
                                             )
 

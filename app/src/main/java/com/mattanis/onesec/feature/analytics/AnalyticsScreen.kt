@@ -1,7 +1,12 @@
 package com.mattanis.onesec.feature.analytics
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,6 +23,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -32,16 +38,25 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.mattanis.onesec.core.analytics.AnalyticsCalculator
-import com.mattanis.onesec.core.analytics.AnalyticsOverview
-import com.mattanis.onesec.core.analytics.AppAnalyticsRow
-import com.mattanis.onesec.core.analytics.DayBucket
-import com.mattanis.onesec.core.analytics.TimeOfDayBucket
+import com.mattanis.onesec.core.analytics.AnalyticsRange
+import com.mattanis.onesec.core.analytics.AppRangeRow
+import com.mattanis.onesec.core.analytics.HourlyPoint
+import com.mattanis.onesec.core.analytics.InterceptionEventRecord
+import com.mattanis.onesec.core.analytics.RangeAnalyticsSnapshot
+import com.mattanis.onesec.core.analytics.TrendBar
 import com.mattanis.onesec.core.data.InstalledApp
 import com.mattanis.onesec.core.data.InstalledAppsProvider
 import com.mattanis.onesec.core.designsystem.component.DurationFormatting
@@ -51,21 +66,34 @@ import com.mattanis.onesec.core.designsystem.component.OneSecSurface
 import com.mattanis.onesec.core.designsystem.component.OneSecText
 import com.mattanis.onesec.core.designsystem.component.OneSecTopBar
 import com.mattanis.onesec.core.designsystem.component.OneSecVerticalHairline
+import com.mattanis.onesec.core.designsystem.theme.OneSecMotion
 import com.mattanis.onesec.core.designsystem.theme.OneSecTheme
+import com.mattanis.onesec.feature.apppicker.AppIconFrame
 import java.util.Locale
 
 @Composable
 fun AnalyticsScreen(
-    overview: AnalyticsOverview,
+    events: List<InterceptionEventRecord>,
+    referenceNowMs: Long,
     installedAppsProvider: InstalledAppsProvider,
 ) {
     val colors = OneSecTheme.colors
     val spacing = OneSecTheme.spacing
     val typography = OneSecTheme.typography
 
+    var selectedRange by remember { mutableStateOf(AnalyticsRange.WEEK) }
     var installedAppMap by remember { mutableStateOf<Map<String, InstalledApp>>(emptyMap()) }
+
     LaunchedEffect(installedAppsProvider) {
         installedAppMap = installedAppsProvider.loadInstalledApps().associateBy { it.packageName }
+    }
+
+    val snapshot = remember(events, selectedRange, referenceNowMs) {
+        AnalyticsCalculator.computeForRange(
+            events = events,
+            range = selectedRange,
+            nowMs = maxOf(System.currentTimeMillis(), referenceNowMs),
+        )
     }
 
     Column(
@@ -78,14 +106,14 @@ fun AnalyticsScreen(
             title = "Insights",
             trailingContent = {
                 OneSecText(
-                    text = "${overview.totalAttempts} total",
+                    text = "${snapshot.totalAllTimeEvents} total",
                     style = typography.caption,
                     color = colors.inkTertiary,
                 )
             },
         )
 
-        if (overview.totalAttempts == 0) {
+        if (snapshot.totalAllTimeEvents == 0) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -103,7 +131,7 @@ fun AnalyticsScreen(
                         textAlign = TextAlign.Center,
                     )
                     OneSecText(
-                        text = "Once you open a guarded app, onesec logs attempts, walk-aways, and peak impulse hours locally on your device.",
+                        text = "Once you open a guarded app, onesec logs attempts, walk-aways, and hourly impulse curves locally on your device.",
                         style = typography.body,
                         color = colors.inkSecondary,
                         textAlign = TextAlign.Center,
@@ -115,130 +143,59 @@ fun AnalyticsScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = spacing.screenHorizontal, vertical = spacing.lg),
-                verticalArrangement = Arrangement.spacedBy(24.dp),
+                    .padding(horizontal = spacing.screenHorizontal, vertical = spacing.md),
+                verticalArrangement = Arrangement.spacedBy(22.dp),
             ) {
-                // 1. Essential 2x2 KPI grid
-                OneSecSurface(contentPadding = PaddingValues(0.dp)) {
-                    Column(modifier = Modifier.fillMaxWidth()) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(IntrinsicSize.Min),
-                        ) {
-                            KpiCell(
-                                label = "LAST 24 HOURS",
-                                value = "${overview.attemptsLast24h}",
-                                detail = "${overview.resistedLast24h} walked away",
-                                modifier = Modifier.weight(1f),
-                            )
-                            OneSecVerticalHairline()
-                            KpiCell(
-                                label = "PAST 7 DAYS",
-                                value = "${overview.attemptsLast7d}",
-                                detail = String.format(Locale.US, "avg %.1f / day", overview.dailyAverage7d),
-                                modifier = Modifier.weight(1f),
-                            )
-                        }
-                        OneSecHairline()
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(IntrinsicSize.Min),
-                        ) {
-                            KpiCell(
-                                label = "WALK-AWAY RATE",
-                                value = "${overview.resistanceRatePercent}%",
-                                detail = "${overview.totalResisted} of ${overview.totalAttempts} resisted",
-                                valueColor = colors.accent,
-                                modifier = Modifier.weight(1f),
-                            )
-                            OneSecVerticalHairline()
-                            KpiCell(
-                                label = "EST. FOCUS SAVED",
-                                value = AnalyticsCalculator.formatMinutesSaved(overview.estimatedMinutesSaved),
-                                detail = "${DurationFormatting.formatCompact(overview.totalPauseSeconds)} paused",
-                                modifier = Modifier.weight(1f),
-                            )
-                        }
-                    }
+                // Range selector: Day · Week · Month · Avg
+                RangeSegmentedSelector(
+                    selected = selectedRange,
+                    onSelect = { selectedRange = it },
+                )
+
+                // 1. Primary 2x2 KPI grid adapted to the selected range
+                AnalyticsKpiGrid(snapshot = snapshot)
+
+                // 2. Continuous 24-hour impulse curve (00:00 -> 23:00)
+                HourlyImpulseSection(snapshot = snapshot)
+
+                // 3. Range-adaptive trend bar chart (Week 7d, Month 30d, Avg by weekday)
+                if (snapshot.trendTitle != null && snapshot.trendBars.isNotEmpty()) {
+                    TrendBarSection(
+                        title = snapshot.trendTitle,
+                        bars = snapshot.trendBars,
+                        isDense = snapshot.range == AnalyticsRange.MONTH,
+                        isAverage = snapshot.range == AnalyticsRange.AVERAGE,
+                    )
                 }
 
-                // 2. 7-day trend bar chart
-                Column(verticalArrangement = Arrangement.spacedBy(spacing.sm)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        OneSecText(
-                            text = "7-DAY ACTIVITY",
-                            style = typography.label,
-                            color = colors.inkTertiary,
-                        )
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            LegendDot(color = colors.accent, label = "Resisted")
-                            LegendDot(color = colors.hairlineStrong, label = "Continued")
-                        }
-                    }
-                    OneSecSurface {
-                        WeeklyActivityChart(days = overview.dailyTrend)
-                    }
-                }
-
-                // 3. Peak impulse window (Time of day)
+                // 4. Per-app breakdown for the selected range
                 Column(verticalArrangement = Arrangement.spacedBy(spacing.sm)) {
                     OneSecText(
-                        text = "TIME OF DAY",
+                        text = "BY APP",
                         style = typography.label,
                         color = colors.inkTertiary,
                     )
-                    OneSecSurface {
-                        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                            val peak = overview.peakTimeOfDay
-                            if (peak != null) {
-                                OneSecText(
-                                    text = "Peak impulses in the ${peak.label.lowercase()} (${peak.rangeLabel}).",
-                                    style = typography.body,
-                                    color = colors.inkPrimary,
-                                )
-                                OneSecHairline()
-                            }
-                            val maxBucket = overview.timeOfDayBuckets.maxOfOrNull { it.attempts }
-                                ?.coerceAtLeast(1) ?: 1
-                            overview.timeOfDayBuckets.forEach { bucket ->
-                                TimeOfDayRow(
-                                    bucket = bucket,
-                                    maxAttempts = maxBucket,
-                                    isPeak = bucket == peak,
-                                )
-                            }
+                    if (snapshot.appRows.isEmpty()) {
+                        OneSecSurface {
+                            OneSecText(
+                                text = "No attempts recorded in this period.",
+                                style = typography.body,
+                                color = colors.inkSecondary,
+                            )
                         }
-                    }
-                }
-
-                // 4. Per-app breakdown
-                if (overview.appBreakdown.isNotEmpty()) {
-                    Column(verticalArrangement = Arrangement.spacedBy(spacing.sm)) {
-                        OneSecText(
-                            text = "BY APP",
-                            style = typography.label,
-                            color = colors.inkTertiary,
-                        )
+                    } else {
                         OneSecSurface(contentPadding = PaddingValues(0.dp)) {
                             Column(modifier = Modifier.fillMaxWidth()) {
-                                overview.appBreakdown.forEachIndexed { index, row ->
+                                snapshot.appRows.forEachIndexed { index, row ->
                                     val label = installedAppMap[row.packageName]?.label
                                         ?: row.packageName.substringAfterLast('.')
-                                    AppAnalyticsItem(
+                                    AppRangeItem(
                                         row = row,
+                                        range = snapshot.range,
                                         appLabel = label,
                                         installedAppsProvider = installedAppsProvider,
                                     )
-                                    if (index < overview.appBreakdown.lastIndex) {
+                                    if (index < snapshot.appRows.lastIndex) {
                                         OneSecHairline(
                                             modifier = Modifier.padding(horizontal = spacing.cardPadding),
                                         )
@@ -256,6 +213,525 @@ fun AnalyticsScreen(
 }
 
 @Composable
+private fun RangeSegmentedSelector(
+    selected: AnalyticsRange,
+    onSelect: (AnalyticsRange) -> Unit,
+) {
+    val colors = OneSecTheme.colors
+    val spacing = OneSecTheme.spacing
+    val outerShape = RoundedCornerShape(spacing.radiusMd)
+    val itemShape = RoundedCornerShape(spacing.radiusSm)
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(outerShape)
+            .background(colors.surface, outerShape)
+            .border(spacing.borderWidth, colors.hairline, outerShape)
+            .padding(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        AnalyticsRange.entries.forEach { range ->
+            val isSelected = range == selected
+            val bg by animateColorAsState(
+                targetValue = if (isSelected) colors.accentSubtle else Color.Transparent,
+                animationSpec = tween(OneSecMotion.DurationShortMs, easing = OneSecMotion.EasingMeasured),
+                label = "range_bg",
+            )
+            val border by animateColorAsState(
+                targetValue = if (isSelected) colors.accent.copy(alpha = 0.7f) else Color.Transparent,
+                animationSpec = tween(OneSecMotion.DurationShortMs, easing = OneSecMotion.EasingMeasured),
+                label = "range_border",
+            )
+            val textColor by animateColorAsState(
+                targetValue = if (isSelected) colors.accent else colors.inkSecondary,
+                animationSpec = tween(OneSecMotion.DurationShortMs, easing = OneSecMotion.EasingMeasured),
+                label = "range_text",
+            )
+
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(itemShape)
+                    .background(bg, itemShape)
+                    .border(spacing.borderWidth, border, itemShape)
+                    .clickable(
+                        role = Role.Tab,
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = { onSelect(range) },
+                    )
+                    .padding(vertical = 8.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                OneSecText(
+                    text = range.label,
+                    style = OneSecTheme.typography.caption,
+                    color = textColor,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun AnalyticsKpiGrid(snapshot: RangeAnalyticsSnapshot) {
+    val colors = OneSecTheme.colors
+    val isAverageView = snapshot.range == AnalyticsRange.AVERAGE
+
+    val attemptsLabel = when (snapshot.range) {
+        AnalyticsRange.DAY -> "ATTEMPTS · 24H"
+        AnalyticsRange.WEEK -> "ATTEMPTS · 7D"
+        AnalyticsRange.MONTH -> "ATTEMPTS · 30D"
+        AnalyticsRange.AVERAGE -> "DAILY AVERAGE"
+    }
+    val attemptsValue = if (isAverageView) {
+        String.format(Locale.US, "%.1f", snapshot.dailyAverageAttempts)
+    } else {
+        "${snapshot.attempts}"
+    }
+    val attemptsDetail = when (snapshot.range) {
+        AnalyticsRange.DAY -> "${snapshot.continued} continued"
+        AnalyticsRange.WEEK, AnalyticsRange.MONTH ->
+            String.format(Locale.US, "avg %.1f / day", snapshot.dailyAverageAttempts)
+        AnalyticsRange.AVERAGE ->
+            "${snapshot.attempts} over ${snapshot.activeDaysSpan} ${if (snapshot.activeDaysSpan == 1) "day" else "days"}"
+    }
+
+    val resistedLabel = if (isAverageView) "AVG WALK-AWAYS" else "WALKED AWAY"
+    val resistedValue = if (isAverageView) {
+        String.format(Locale.US, "%.1f", snapshot.dailyAverageResisted)
+    } else {
+        "${snapshot.resisted}"
+    }
+    val resistedDetail = if (isAverageView) {
+        "${snapshot.resisted} total resisted"
+    } else {
+        "${snapshot.continued} opened app"
+    }
+
+    OneSecSurface(contentPadding = PaddingValues(0.dp)) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(IntrinsicSize.Min),
+            ) {
+                KpiCell(
+                    label = attemptsLabel,
+                    value = attemptsValue,
+                    detail = attemptsDetail,
+                    modifier = Modifier.weight(1f),
+                )
+                OneSecVerticalHairline()
+                KpiCell(
+                    label = resistedLabel,
+                    value = resistedValue,
+                    detail = resistedDetail,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+            OneSecHairline()
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(IntrinsicSize.Min),
+            ) {
+                KpiCell(
+                    label = "WALK-AWAY RATE",
+                    value = "${snapshot.resistanceRatePercent}%",
+                    detail = "${snapshot.resisted} of ${snapshot.attempts}",
+                    valueColor = colors.accent,
+                    modifier = Modifier.weight(1f),
+                )
+                OneSecVerticalHairline()
+                KpiCell(
+                    label = "EST. FOCUS SAVED",
+                    value = AnalyticsCalculator.formatMinutesSaved(snapshot.estimatedMinutesSaved),
+                    detail = "${DurationFormatting.formatCompact(snapshot.totalPauseSeconds)} paused",
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun HourlyImpulseSection(snapshot: RangeAnalyticsSnapshot) {
+    val colors = OneSecTheme.colors
+    val spacing = OneSecTheme.spacing
+    val typography = OneSecTheme.typography
+
+    val showAverageOverlay = snapshot.range != AnalyticsRange.AVERAGE
+
+    Column(verticalArrangement = Arrangement.spacedBy(spacing.sm)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            OneSecText(
+                text = "HOURLY IMPULSE CURVE",
+                style = typography.label,
+                color = colors.inkTertiary,
+            )
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                LegendDot(
+                    color = colors.accent,
+                    label = snapshot.range.label,
+                )
+                if (showAverageOverlay) {
+                    LegendDot(
+                        color = colors.inkTertiary,
+                        label = "All-time avg",
+                    )
+                }
+            }
+        }
+
+        OneSecSurface {
+            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.Bottom,
+                ) {
+                    val peakText = if (snapshot.peakHour != null) {
+                        "Peak at ${AnalyticsCalculator.formatHour(snapshot.peakHour)}"
+                    } else {
+                        "No activity in this window"
+                    }
+                    OneSecText(
+                        text = peakText,
+                        style = typography.bodyMedium,
+                        color = colors.inkPrimary,
+                    )
+                    if (snapshot.peakHour != null) {
+                        val peakMeta = if (snapshot.range == AnalyticsRange.DAY) {
+                            "${snapshot.peakHourValue.toInt()} ${if (snapshot.peakHourValue.toInt() == 1) "attempt" else "attempts"}"
+                        } else {
+                            String.format(Locale.US, "%.1f / day", snapshot.peakHourValue)
+                        }
+                        OneSecText(
+                            text = peakMeta,
+                            style = typography.caption,
+                            color = colors.accent,
+                        )
+                    }
+                }
+
+                ContinuousHourlyCurveChart(
+                    primaryCurve = snapshot.hourlyCurve,
+                    averageOverlayCurve = if (showAverageOverlay) snapshot.allTimeHourlyAverageCurve else null,
+                    peakHour = snapshot.peakHour,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ContinuousHourlyCurveChart(
+    primaryCurve: List<HourlyPoint>,
+    averageOverlayCurve: List<HourlyPoint>?,
+    peakHour: Int?,
+) {
+    val colors = OneSecTheme.colors
+    val typography = OneSecTheme.typography
+
+    val maxPrimary = primaryCurve.maxOfOrNull { it.value } ?: 0f
+    val maxOverlay = averageOverlayCurve?.maxOfOrNull { it.value } ?: 0f
+    val maxY = maxOf(maxPrimary, maxOverlay, 0.5f) * 1.15f
+
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Canvas(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(126.dp),
+        ) {
+            if (primaryCurve.size < 2) return@Canvas
+            val topPad = 10.dp.toPx()
+            val bottomPad = 4.dp.toPx()
+            val chartH = (size.height - topPad - bottomPad).coerceAtLeast(1f)
+            val baselineY = size.height - bottomPad
+            val stepX = size.width / (primaryCurve.size - 1).toFloat()
+
+            // Subtle horizontal gridlines (baseline + mid)
+            drawLine(
+                color = colors.hairline,
+                start = Offset(0f, baselineY),
+                end = Offset(size.width, baselineY),
+                strokeWidth = 1.dp.toPx(),
+            )
+            drawLine(
+                color = colors.hairline.copy(alpha = 0.55f),
+                start = Offset(0f, topPad + chartH * 0.5f),
+                end = Offset(size.width, topPad + chartH * 0.5f),
+                strokeWidth = 1.dp.toPx(),
+            )
+
+            fun pointsToOffsets(points: List<HourlyPoint>): List<Offset> =
+                points.mapIndexed { idx, pt ->
+                    val x = idx * stepX
+                    val ratio = (pt.value / maxY).coerceIn(0f, 1f)
+                    val y = baselineY - ratio * chartH
+                    Offset(x, y)
+                }
+
+            fun buildSmoothCurvePath(offsets: List<Offset>): Path {
+                val path = Path()
+                if (offsets.isEmpty()) return path
+                path.moveTo(offsets[0].x, offsets[0].y)
+                for (i in 0 until offsets.lastIndex) {
+                    val p0 = offsets[maxOf(0, i - 1)]
+                    val p1 = offsets[i]
+                    val p2 = offsets[i + 1]
+                    val p3 = offsets[minOf(offsets.lastIndex, i + 2)]
+
+                    // Catmull-Rom to cubic Bezier with Y clamped so curve never dips below baseline
+                    val cp1x = p1.x + (p2.x - p0.x) / 6f
+                    val cp1y = (p1.y + (p2.y - p0.y) / 6f).coerceIn(topPad, baselineY)
+                    val cp2x = p2.x - (p3.x - p1.x) / 6f
+                    val cp2y = (p2.y - (p3.y - p1.y) / 6f).coerceIn(topPad, baselineY)
+
+                    path.cubicTo(cp1x, cp1y, cp2x, cp2y, p2.x, p2.y)
+                }
+                return path
+            }
+
+            // 1. Optional dashed all-time daily average comparison curve
+            if (averageOverlayCurve != null && maxOverlay > 0f) {
+                val avgOffsets = pointsToOffsets(averageOverlayCurve)
+                val avgPath = buildSmoothCurvePath(avgOffsets)
+                drawPath(
+                    path = avgPath,
+                    color = colors.inkTertiary.copy(alpha = 0.8f),
+                    style = Stroke(
+                        width = 1.25.dp.toPx(),
+                        cap = StrokeCap.Round,
+                        join = StrokeJoin.Round,
+                        pathEffect = PathEffect.dashPathEffect(
+                            floatArrayOf(4.dp.toPx(), 4.dp.toPx()),
+                            0f,
+                        ),
+                    ),
+                )
+            }
+
+            // 2. Primary continuous curve + soft champagne area gradient
+            val primaryOffsets = pointsToOffsets(primaryCurve)
+            val strokePath = buildSmoothCurvePath(primaryOffsets)
+            val fillPath = Path().apply {
+                addPath(strokePath)
+                lineTo(primaryOffsets.last().x, baselineY)
+                lineTo(primaryOffsets.first().x, baselineY)
+                close()
+            }
+
+            drawPath(
+                path = fillPath,
+                brush = Brush.verticalGradient(
+                    colors = listOf(
+                        colors.accent.copy(alpha = 0.24f),
+                        colors.accent.copy(alpha = 0.02f),
+                        Color.Transparent,
+                    ),
+                    startY = topPad,
+                    endY = baselineY,
+                ),
+            )
+
+            drawPath(
+                path = strokePath,
+                color = colors.accent,
+                style = Stroke(
+                    width = 2.dp.toPx(),
+                    cap = StrokeCap.Round,
+                    join = StrokeJoin.Round,
+                ),
+            )
+
+            // 3. Peak hour marker & subtle vertical guide
+            if (peakHour != null && peakHour in primaryOffsets.indices && maxPrimary > 0f) {
+                val peakPt = primaryOffsets[peakHour]
+                drawLine(
+                    color = colors.accent.copy(alpha = 0.3f),
+                    start = Offset(peakPt.x, peakPt.y),
+                    end = Offset(peakPt.x, baselineY),
+                    strokeWidth = 1.dp.toPx(),
+                )
+                drawCircle(
+                    color = colors.accent.copy(alpha = 0.25f),
+                    radius = 6.5.dp.toPx(),
+                    center = peakPt,
+                )
+                drawCircle(
+                    color = colors.inkPrimary,
+                    radius = 3.dp.toPx(),
+                    center = peakPt,
+                )
+            }
+        }
+
+        // Clean 24-hour axis ticks
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            listOf("00", "06", "12", "18", "23").forEach { tick ->
+                OneSecText(
+                    text = tick,
+                    style = typography.caption,
+                    color = colors.inkTertiary,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun TrendBarSection(
+    title: String,
+    bars: List<TrendBar>,
+    isDense: Boolean,
+    isAverage: Boolean,
+) {
+    val colors = OneSecTheme.colors
+    val spacing = OneSecTheme.spacing
+    val typography = OneSecTheme.typography
+    val maxAttempts = bars.maxOfOrNull { it.attempts }?.coerceAtLeast(1f) ?: 1f
+
+    Column(verticalArrangement = Arrangement.spacedBy(spacing.sm)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            OneSecText(
+                text = title,
+                style = typography.label,
+                color = colors.inkTertiary,
+            )
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                LegendDot(color = colors.accent, label = "Resisted")
+                LegendDot(color = colors.hairlineStrong, label = "Continued")
+            }
+        }
+
+        OneSecSurface {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                if (!isDense) {
+                    Row(modifier = Modifier.fillMaxWidth()) {
+                        bars.forEach { bar ->
+                            val text = when {
+                                bar.attempts <= 0f -> ""
+                                isAverage -> String.format(Locale.US, "%.1f", bar.attempts)
+                                else -> "${bar.attempts.toInt()}"
+                            }
+                            OneSecText(
+                                text = text,
+                                style = typography.caption,
+                                color = colors.inkSecondary,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                    }
+                }
+
+                Canvas(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(100.dp),
+                ) {
+                    if (bars.isEmpty()) return@Canvas
+                    val slotWidth = size.width / bars.size
+                    val barWidth = if (isDense) {
+                        (slotWidth * 0.56f).coerceIn(3.dp.toPx(), 7.dp.toPx())
+                    } else {
+                        (slotWidth * 0.46f).coerceAtMost(24.dp.toPx())
+                    }
+                    val baselineY = size.height
+                    val usableHeight = size.height - 4.dp.toPx()
+                    val radius = CornerRadius(2.dp.toPx(), 2.dp.toPx())
+
+                    drawLine(
+                        color = colors.hairline,
+                        start = Offset(0f, baselineY),
+                        end = Offset(size.width, baselineY),
+                        strokeWidth = 1.dp.toPx(),
+                    )
+
+                    bars.forEachIndexed { index, bar ->
+                        val left = index * slotWidth + (slotWidth - barWidth) / 2f
+                        if (bar.attempts <= 0f) {
+                            drawRoundRect(
+                                color = colors.hairline,
+                                topLeft = Offset(left, baselineY - 3.dp.toPx()),
+                                size = Size(barWidth, 3.dp.toPx()),
+                                cornerRadius = radius,
+                            )
+                        } else {
+                            val totalH = (bar.attempts / maxAttempts) * usableHeight
+                            val resistedH = (bar.resisted / maxAttempts) * usableHeight
+                            drawRoundRect(
+                                color = colors.hairlineStrong,
+                                topLeft = Offset(left, baselineY - totalH),
+                                size = Size(barWidth, totalH),
+                                cornerRadius = radius,
+                            )
+                            if (resistedH > 0f) {
+                                drawRoundRect(
+                                    color = colors.accent,
+                                    topLeft = Offset(left, baselineY - resistedH),
+                                    size = Size(barWidth, resistedH),
+                                    cornerRadius = radius,
+                                )
+                            }
+                        }
+                    }
+                }
+
+                if (isDense) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        OneSecText("30d ago", style = typography.caption, color = colors.inkTertiary)
+                        OneSecText("15d ago", style = typography.caption, color = colors.inkTertiary)
+                        OneSecText("Today", style = typography.caption, color = colors.inkPrimary)
+                    }
+                } else {
+                    Row(modifier = Modifier.fillMaxWidth()) {
+                        bars.forEach { bar ->
+                            OneSecText(
+                                text = bar.label,
+                                style = typography.caption,
+                                color = if (bar.isHighlighted) colors.inkPrimary else colors.inkTertiary,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun KpiCell(
     label: String,
     value: String,
@@ -266,9 +742,7 @@ private fun KpiCell(
     val colors = OneSecTheme.colors
     val typography = OneSecTheme.typography
 
-    Column(
-        modifier = modifier.padding(16.dp),
-    ) {
+    Column(modifier = modifier.padding(16.dp)) {
         OneSecText(
             text = label,
             style = typography.label,
@@ -315,146 +789,9 @@ private fun LegendDot(
 }
 
 @Composable
-private fun WeeklyActivityChart(
-    days: List<DayBucket>,
-) {
-    val colors = OneSecTheme.colors
-    val typography = OneSecTheme.typography
-    val maxAttempts = days.maxOfOrNull { it.attempts }?.coerceAtLeast(1) ?: 1
-
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        // Counts row
-        Row(modifier = Modifier.fillMaxWidth()) {
-            days.forEach { day ->
-                OneSecText(
-                    text = if (day.attempts > 0) "${day.attempts}" else "",
-                    style = typography.caption,
-                    color = colors.inkSecondary,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.weight(1f),
-                )
-            }
-        }
-
-        // Architectural Canvas bars
-        Canvas(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(104.dp),
-        ) {
-            if (days.isEmpty()) return@Canvas
-            val slotWidth = size.width / days.size
-            val barWidth = (slotWidth * 0.46f).coerceAtMost(24.dp.toPx())
-            val baselineY = size.height
-            val usableHeight = size.height - 4.dp.toPx()
-            val radius = CornerRadius(2.dp.toPx(), 2.dp.toPx())
-
-            // Subtle baseline
-            drawLine(
-                color = colors.hairline,
-                start = Offset(0f, baselineY),
-                end = Offset(size.width, baselineY),
-                strokeWidth = 1.dp.toPx(),
-            )
-
-            days.forEachIndexed { index, day ->
-                val left = index * slotWidth + (slotWidth - barWidth) / 2f
-                if (day.attempts == 0) {
-                    // Whisper dot on empty days
-                    drawRoundRect(
-                        color = colors.hairline,
-                        topLeft = Offset(left, baselineY - 3.dp.toPx()),
-                        size = Size(barWidth, 3.dp.toPx()),
-                        cornerRadius = radius,
-                    )
-                } else {
-                    val totalH = (day.attempts.toFloat() / maxAttempts.toFloat()) * usableHeight
-                    val resistedH = (day.resisted.toFloat() / maxAttempts.toFloat()) * usableHeight
-                    // Full bar (continued backdrop)
-                    drawRoundRect(
-                        color = colors.hairlineStrong,
-                        topLeft = Offset(left, baselineY - totalH),
-                        size = Size(barWidth, totalH),
-                        cornerRadius = radius,
-                    )
-                    // Resisted portion anchored at baseline in warm champagne
-                    if (resistedH > 0f) {
-                        drawRoundRect(
-                            color = colors.accent,
-                            topLeft = Offset(left, baselineY - resistedH),
-                            size = Size(barWidth, resistedH),
-                            cornerRadius = radius,
-                        )
-                    }
-                }
-            }
-        }
-
-        // Day labels
-        Row(modifier = Modifier.fillMaxWidth()) {
-            days.forEach { day ->
-                OneSecText(
-                    text = day.dayLabel,
-                    style = typography.caption,
-                    color = if (day.dayLabel == "Today") colors.inkPrimary else colors.inkTertiary,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.weight(1f),
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun TimeOfDayRow(
-    bucket: TimeOfDayBucket,
-    maxAttempts: Int,
-    isPeak: Boolean,
-) {
-    val colors = OneSecTheme.colors
-    val typography = OneSecTheme.typography
-
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                OneSecText(
-                    text = bucket.label,
-                    style = typography.bodyMedium,
-                    color = if (isPeak) colors.inkPrimary else colors.inkSecondary,
-                )
-                OneSecText(
-                    text = bucket.rangeLabel,
-                    style = typography.caption,
-                    color = colors.inkTertiary,
-                )
-            }
-            OneSecText(
-                text = "${bucket.attempts}",
-                style = typography.caption,
-                color = if (isPeak) colors.accent else colors.inkSecondary,
-            )
-        }
-        OneSecProgressLine(
-            progress = bucket.attempts.toFloat() / maxAttempts.toFloat(),
-            progressColor = if (isPeak) colors.accent else colors.hairlineStrong,
-            thickness = 2.dp,
-        )
-    }
-}
-
-@Composable
-private fun AppAnalyticsItem(
-    row: AppAnalyticsRow,
+private fun AppRangeItem(
+    row: AppRangeRow,
+    range: AnalyticsRange,
     appLabel: String,
     installedAppsProvider: InstalledAppsProvider,
 ) {
@@ -464,6 +801,15 @@ private fun AppAnalyticsItem(
 
     val icon by produceState<ImageBitmap?>(initialValue = null, key1 = row.packageName) {
         value = installedAppsProvider.loadAppIcon(row.packageName)
+    }
+
+    val subtitle = when (range) {
+        AnalyticsRange.DAY ->
+            "${row.attempts} ${if (row.attempts == 1) "attempt" else "attempts"} · ${row.resisted} walked away"
+        AnalyticsRange.AVERAGE ->
+            String.format(Locale.US, "%.1f / day · %d total", row.dailyAverage, row.attempts)
+        AnalyticsRange.WEEK, AnalyticsRange.MONTH ->
+            String.format(Locale.US, "%d attempts · %.1f / day", row.attempts, row.dailyAverage)
     }
 
     Column(
@@ -476,7 +822,7 @@ private fun AppAnalyticsItem(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            com.mattanis.onesec.feature.apppicker.AppIconFrame(label = appLabel, icon = icon)
+            AppIconFrame(label = appLabel, icon = icon)
             Spacer(modifier = Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
                 OneSecText(
@@ -488,7 +834,7 @@ private fun AppAnalyticsItem(
                 )
                 Spacer(modifier = Modifier.height(2.dp))
                 OneSecText(
-                    text = "${row.attemptsLast24h} in 24h · ${row.attemptsLast7d} in 7d",
+                    text = subtitle,
                     style = typography.caption,
                     color = colors.inkSecondary,
                 )
