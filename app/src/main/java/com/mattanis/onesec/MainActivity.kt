@@ -15,6 +15,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -28,6 +29,7 @@ import com.mattanis.onesec.core.model.OneSecState
 import com.mattanis.onesec.feature.apppicker.AppPickerScreen
 import com.mattanis.onesec.feature.home.HomeScreen
 import com.mattanis.onesec.feature.onboarding.PermissionsScreen
+import com.mattanis.onesec.feature.settings.SettingsScreen
 import com.mattanis.onesec.service.InterceptionContract
 import com.mattanis.onesec.service.PermissionStatusProvider
 import kotlinx.coroutines.launch
@@ -35,6 +37,7 @@ import kotlinx.coroutines.launch
 private enum class OneSecDestination {
     Home,
     AppPicker,
+    Settings,
     Permissions,
 }
 
@@ -51,7 +54,21 @@ class MainActivity : ComponentActivity() {
         setContent {
             val state by app.repository.state.collectAsState(initial = OneSecState())
             val scope = rememberCoroutineScope()
-            var destination by remember { mutableStateOf(OneSecDestination.Home) }
+            val backStack = remember { mutableStateListOf(OneSecDestination.Home) }
+            val currentDestination = backStack.last()
+
+            fun navigateTo(destination: OneSecDestination) {
+                if (backStack.lastOrNull() != destination) {
+                    backStack.add(destination)
+                }
+            }
+
+            fun popBack() {
+                if (backStack.size > 1) {
+                    backStack.removeAt(backStack.lastIndex)
+                }
+            }
+
             var permissionStatus by remember { mutableStateOf(PermissionStatusProvider.check(this)) }
 
             val lifecycleOwner = LocalLifecycleOwner.current
@@ -67,13 +84,13 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
-            BackHandler(enabled = destination != OneSecDestination.Home) {
-                destination = OneSecDestination.Home
+            BackHandler(enabled = backStack.size > 1) {
+                popBack()
             }
 
             OneSecTheme {
                 AnimatedContent(
-                    targetState = destination,
+                    targetState = currentDestination,
                     transitionSpec = {
                         fadeIn(
                             tween(
@@ -94,6 +111,20 @@ class MainActivity : ComponentActivity() {
                             state = state,
                             permissionStatus = permissionStatus,
                             installedAppsProvider = app.installedAppsProvider,
+                            onSetCustomDelay = { pkg, customDelay ->
+                                scope.launch { app.repository.setAppCustomDelay(pkg, customDelay) }
+                            },
+                            onUnguardApp = { pkg ->
+                                scope.launch { app.repository.setAppGuarded(pkg, false) }
+                            },
+                            onOpenAppPicker = { navigateTo(OneSecDestination.AppPicker) },
+                            onOpenSettings = { navigateTo(OneSecDestination.Settings) },
+                            onOpenPermissions = { navigateTo(OneSecDestination.Permissions) },
+                        )
+
+                        OneSecDestination.Settings -> SettingsScreen(
+                            state = state,
+                            permissionStatus = permissionStatus,
                             onToggleGuarding = { enabled ->
                                 scope.launch { app.repository.setGuardingEnabled(enabled) }
                             },
@@ -106,8 +137,7 @@ class MainActivity : ComponentActivity() {
                             onResetOnScreenOffChange = { reset ->
                                 scope.launch { app.repository.setResetCooldownOnScreenOff(reset) }
                             },
-                            onOpenAppPicker = { destination = OneSecDestination.AppPicker },
-                            onOpenPermissions = { destination = OneSecDestination.Permissions },
+                            onOpenPermissions = { navigateTo(OneSecDestination.Permissions) },
                             onPreviewPause = {
                                 val previewIntent = InterceptionContract.createInterceptIntent(
                                     context = this@MainActivity,
@@ -117,6 +147,7 @@ class MainActivity : ComponentActivity() {
                                 )
                                 startActivity(previewIntent)
                             },
+                            onBack = { popBack() },
                         )
 
                         OneSecDestination.AppPicker -> AppPickerScreen(
@@ -128,7 +159,7 @@ class MainActivity : ComponentActivity() {
                             onSetCustomDelay = { pkg, customDelay ->
                                 scope.launch { app.repository.setAppCustomDelay(pkg, customDelay) }
                             },
-                            onBack = { destination = OneSecDestination.Home },
+                            onBack = { popBack() },
                         )
 
                         OneSecDestination.Permissions -> PermissionsScreen(
@@ -150,7 +181,7 @@ class MainActivity : ComponentActivity() {
                                     startActivity(PermissionStatusProvider.batteryOptimizationSettingsIntent())
                                 }
                             },
-                            onDone = { destination = OneSecDestination.Home },
+                            onDone = { popBack() },
                         )
                     }
                 }
