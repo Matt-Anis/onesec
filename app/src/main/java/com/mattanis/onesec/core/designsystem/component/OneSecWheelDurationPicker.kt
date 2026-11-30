@@ -73,27 +73,6 @@ fun OneSecWheelDurationPicker(
             .background(colors.surface, shape)
             .border(spacing.borderWidth, colors.hairline, shape),
     ) {
-        // Centered active band with champagne hairlines
-        Box(
-            modifier = Modifier
-                .align(Alignment.Center)
-                .fillMaxWidth()
-                .height(itemHeight)
-                .background(colors.accentSubtle.copy(alpha = 0.65f)),
-        )
-        OneSecHairline(
-            color = colors.accent.copy(alpha = 0.45f),
-            modifier = Modifier
-                .align(Alignment.Center)
-                .padding(bottom = itemHeight),
-        )
-        OneSecHairline(
-            color = colors.accent.copy(alpha = 0.45f),
-            modifier = Modifier
-                .align(Alignment.Center)
-                .padding(top = itemHeight),
-        )
-
         Row(
             modifier = Modifier
                 .fillMaxSize()
