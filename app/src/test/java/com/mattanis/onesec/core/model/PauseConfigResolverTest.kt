@@ -1,0 +1,73 @@
+package com.mattanis.onesec.core.model
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+class PauseConfigResolverTest {
+
+    @Test
+    fun resolvesGlobalDelayWhenNoCustomOverride() {
+        val state = OneSecState(
+            settings = PauseSettings(globalDelaySeconds = 30),
+            guardedApps = mapOf(
+                "com.instagram.android" to GuardedAppConfig(
+                    packageName = "com.instagram.android",
+                    enabled = true,
+                    customDelaySeconds = null,
+                ),
+            ),
+        )
+        assertEquals(30, PauseConfigResolver.resolveEffectiveDelaySeconds("com.instagram.android", state))
+    }
+
+    @Test
+    fun resolvesPerAppCustomDelayOverGlobalDefault() {
+        val state = OneSecState(
+            settings = PauseSettings(globalDelaySeconds = 30),
+            guardedApps = mapOf(
+                "com.instagram.android" to GuardedAppConfig(
+                    packageName = "com.instagram.android",
+                    enabled = true,
+                    customDelaySeconds = 45,
+                ),
+            ),
+        )
+        assertEquals(45, PauseConfigResolver.resolveEffectiveDelaySeconds("com.instagram.android", state))
+    }
+
+    @Test
+    fun returnsNullWhenGuardingDisabledOrAppNotGuarded() {
+        val disabledGlobally = OneSecState(
+            settings = PauseSettings(guardingEnabled = false),
+            guardedApps = mapOf(
+                "com.instagram.android" to GuardedAppConfig("com.instagram.android", enabled = true),
+            ),
+        )
+        assertNull(PauseConfigResolver.resolveEffectiveDelaySeconds("com.instagram.android", disabledGlobally))
+
+        val appDisabled = OneSecState(
+            settings = PauseSettings(guardingEnabled = true),
+            guardedApps = mapOf(
+                "com.instagram.android" to GuardedAppConfig("com.instagram.android", enabled = false, customDelaySeconds = 20),
+            ),
+        )
+        assertNull(PauseConfigResolver.resolveEffectiveDelaySeconds("com.instagram.android", appDisabled))
+        assertNull(PauseConfigResolver.resolveEffectiveDelaySeconds("com.unknown.app", appDisabled))
+    }
+
+    @Test
+    fun statsComputesTotalAndMindfulExitRate() {
+        assertEquals(0, InterceptionStats().mindfulExitRatePercent)
+        val stats = InterceptionStats(mindfulExits = 3, continuedSessions = 1)
+        assertEquals(4, stats.totalInterceptions)
+        assertEquals(75, stats.mindfulExitRatePercent)
+    }
+
+    @Test
+    fun formatsCooldownLabelsCleanly() {
+        assertEquals("Always pause", PauseConfigResolver.formatCooldownLabel(0))
+        assertEquals("1 min", PauseConfigResolver.formatCooldownLabel(1))
+        assertEquals("5 min", PauseConfigResolver.formatCooldownLabel(5))
+    }
+}
