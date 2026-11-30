@@ -88,8 +88,7 @@ fun AppPickerScreen(
         ) {
             OneSecTopBar(
                 title = "Apps",
-                leadingActionLabel = "← Back",
-                onLeadingAction = onBack,
+                onBack = onBack,
                 trailingContent = {
                     OneSecText(
                         text = "$guardedCount guarded",

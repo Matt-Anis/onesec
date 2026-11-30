@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
@@ -25,7 +24,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -33,6 +34,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import com.mattanis.onesec.core.designsystem.component.OneSecDurationSelector
 import com.mattanis.onesec.core.designsystem.component.OneSecHairline
+import com.mattanis.onesec.core.designsystem.component.OneSecIcon
+import com.mattanis.onesec.core.designsystem.component.OneSecIconType
 import com.mattanis.onesec.core.designsystem.component.OneSecSurface
 import com.mattanis.onesec.core.designsystem.component.OneSecText
 import com.mattanis.onesec.core.designsystem.component.OneSecToggle
@@ -47,39 +50,37 @@ import com.mattanis.onesec.service.PermissionStatus
 fun SettingsScreen(
     state: OneSecState,
     permissionStatus: PermissionStatus,
+    hasAnalyticsHistory: Boolean,
     onToggleGuarding: (Boolean) -> Unit,
     onGlobalDelayChange: (Int) -> Unit,
     onCooldownMinutesChange: (Int) -> Unit,
     onResetOnScreenOffChange: (Boolean) -> Unit,
     onOpenPermissions: () -> Unit,
     onPreviewPause: () -> Unit,
-    onBack: () -> Unit,
+    onClearAnalytics: () -> Unit,
 ) {
     val colors = OneSecTheme.colors
     val spacing = OneSecTheme.spacing
     val typography = OneSecTheme.typography
 
+    var confirmClear by remember { mutableStateOf(false) }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
             .background(colors.canvas)
-            .statusBarsPadding()
-            .navigationBarsPadding(),
+            .statusBarsPadding(),
     ) {
-        OneSecTopBar(
-            title = "Settings",
-            leadingActionLabel = "← Back",
-            onLeadingAction = onBack,
-        )
+        OneSecTopBar(title = "Settings")
 
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = spacing.screenHorizontal, vertical = spacing.lg),
-            verticalArrangement = Arrangement.spacedBy(28.dp),
+            verticalArrangement = Arrangement.spacedBy(24.dp),
         ) {
-            // 1. Guarding toggle + quiet stats
+            // 1. Protection
             Column(verticalArrangement = Arrangement.spacedBy(spacing.sm)) {
                 OneSecText(
                     text = "PROTECTION",
@@ -87,43 +88,32 @@ fun SettingsScreen(
                     color = colors.inkTertiary,
                 )
                 OneSecSurface {
-                    Column(verticalArrangement = Arrangement.spacedBy(spacing.sm)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                OneSecText(
-                                    text = "Pause guarded apps",
-                                    style = typography.bodyMedium,
-                                    color = colors.inkPrimary,
-                                )
-                                OneSecText(
-                                    text = if (state.settings.guardingEnabled) {
-                                        "Active across ${state.activeGuardedApps.size} apps"
-                                    } else {
-                                        "Temporarily paused"
-                                    },
-                                    style = typography.caption,
-                                    color = colors.inkSecondary,
-                                )
-                            }
-                            Spacer(modifier = Modifier.width(spacing.sm))
-                            OneSecToggle(
-                                checked = state.settings.guardingEnabled,
-                                onCheckedChange = onToggleGuarding,
-                            )
-                        }
-
-                        if (state.stats.totalInterceptions > 0) {
-                            OneSecHairline()
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
                             OneSecText(
-                                text = "${state.stats.mindfulExits} mindful exits · ${state.stats.mindfulExitRatePercent}% walked away",
+                                text = "Pause guarded apps",
+                                style = typography.bodyMedium,
+                                color = colors.inkPrimary,
+                            )
+                            OneSecText(
+                                text = if (state.settings.guardingEnabled) {
+                                    "Active across ${state.activeGuardedApps.size} apps"
+                                } else {
+                                    "Temporarily paused"
+                                },
                                 style = typography.caption,
                                 color = colors.inkSecondary,
                             )
                         }
+                        Spacer(modifier = Modifier.width(spacing.sm))
+                        OneSecToggle(
+                            checked = state.settings.guardingEnabled,
+                            onCheckedChange = onToggleGuarding,
+                        )
                     }
                 }
             }
@@ -143,17 +133,17 @@ fun SettingsScreen(
                 }
             }
 
-            // 3. Grace window
+            // 3. Session & grace window
             Column(verticalArrangement = Arrangement.spacedBy(spacing.sm)) {
                 OneSecText(
-                    text = "GRACE WINDOW",
+                    text = "SESSION RE-CHECK WINDOW",
                     style = typography.label,
                     color = colors.inkTertiary,
                 )
                 OneSecSurface {
                     Column(verticalArrangement = Arrangement.spacedBy(spacing.md)) {
                         OneSecText(
-                            text = "Time allowed after continuing before pausing again.",
+                            text = "After continuing, pause again once this time elapses — even if you stay in the app.",
                             style = typography.caption,
                             color = colors.inkSecondary,
                         )
@@ -189,7 +179,7 @@ fun SettingsScreen(
                 }
             }
 
-            // 4. System actions
+            // 4. System & data
             Column(verticalArrangement = Arrangement.spacedBy(spacing.sm)) {
                 OneSecText(
                     text = "SYSTEM",
@@ -213,15 +203,34 @@ fun SettingsScreen(
                         )
                         SettingsActionRow(
                             label = "Preview pause screen",
-                            trailingLabel = "→",
+                            trailingLabel = null,
                             highlightTrailing = false,
                             onClick = onPreviewPause,
                         )
+                        if (hasAnalyticsHistory) {
+                            OneSecHairline(
+                                modifier = Modifier.padding(horizontal = spacing.cardPadding),
+                            )
+                            SettingsActionRow(
+                                label = if (confirmClear) "Tap again to clear history" else "Clear analytics history",
+                                trailingLabel = null,
+                                highlightTrailing = false,
+                                isDestructive = confirmClear,
+                                onClick = {
+                                    if (confirmClear) {
+                                        onClearAnalytics()
+                                        confirmClear = false
+                                    } else {
+                                        confirmClear = true
+                                    }
+                                },
+                            )
+                        }
                     }
                 }
             }
 
-            Spacer(modifier = Modifier.height(spacing.sm))
+            Spacer(modifier = Modifier.height(spacing.xs))
         }
     }
 }
@@ -229,8 +238,9 @@ fun SettingsScreen(
 @Composable
 private fun SettingsActionRow(
     label: String,
-    trailingLabel: String,
+    trailingLabel: String?,
     highlightTrailing: Boolean,
+    isDestructive: Boolean = false,
     onClick: () -> Unit,
 ) {
     val colors = OneSecTheme.colors
@@ -245,20 +255,32 @@ private fun SettingsActionRow(
                 indication = null,
                 onClick = onClick,
             )
-            .padding(horizontal = spacing.cardPadding, vertical = 16.dp),
+            .padding(horizontal = spacing.cardPadding, vertical = 15.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
         OneSecText(
             text = label,
             style = typography.bodyMedium,
-            color = colors.inkPrimary,
+            color = if (isDestructive) colors.destructive else colors.inkPrimary,
         )
-        OneSecText(
-            text = trailingLabel,
-            style = typography.caption,
-            color = if (highlightTrailing) colors.accent else colors.inkSecondary,
-        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            if (trailingLabel != null) {
+                OneSecText(
+                    text = trailingLabel,
+                    style = typography.caption,
+                    color = if (highlightTrailing) colors.accent else colors.inkSecondary,
+                )
+            }
+            OneSecIcon(
+                type = OneSecIconType.ChevronRight,
+                color = colors.inkTertiary,
+                size = 16.dp,
+            )
+        }
     }
 }
 

@@ -46,8 +46,7 @@ fun PermissionsScreen(
     ) {
         OneSecTopBar(
             title = "Permissions",
-            leadingActionLabel = "← Back",
-            onLeadingAction = onDone,
+            onBack = onDone,
         )
 
         Column(
