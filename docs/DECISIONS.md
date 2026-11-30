@@ -49,3 +49,23 @@ Concise log of key technical and product decisions so future sessions understand
 - **Context**: Development spans multiple agent sessions and requires clean git history structured by feature.
 - **Decision**: Every milestone lives on a typed branch (`chore/*`, `feat/*`, `fix/*`), uses Conventional Commits, is pushed to GitHub as a PR, and merged with `--merge --delete-branch`. Session state is tracked in `docs/HANDOFF.md` and `docs/ROADMAP.md` according to `AGENTS.md`.
 - **Consequences**: Any agent or human can audit history by feature and resume work cold in under a minute.
+
+---
+
+## ADR-006: Room SQLite Analytics Store & Active Foreground Session Timer
+- **Date**: 2026-11-30
+- **Status**: Accepted
+- **Context**: Preferences DataStore lifetime counters cannot power 24h / 7-day rolling attempt counts on the waiting screen or rich per-app / time-of-day analytics. In addition, relying solely on `TYPE_WINDOW_STATE_CHANGED` fails to re-interrupt continuous single-activity scrolling (e.g., Reels/TikTok) once a grace window expires.
+- **Decision**:
+  1. Add a local Room SQLite database (`onesec_analytics.db`, table `interception_events`) via KSP, inserting an attempt row when `InterceptionActivity` opens and updating its outcome (`LEFT` / `CONTINUED`). Keep aggregation pure Kotlin in `AnalyticsCalculator`.
+  2. Drive a cancellable coroutine session timer in `OneSecAccessibilityService` from `InterceptionEngine.activeSessionWindow`, re-triggering the pause screen automatically when a timed window expires while the user remains in the guarded app.
+- **Consequences**: Accurate 24h/7d attempt tracking directly on the waiting screen, rich local-only Insights dashboard, and reliable interruption of endless scrolling sessions.
+
+---
+
+## ADR-007: Inter-First UI Typography & Bespoke Bottom Navigation Bar
+- **Date**: 2026-11-30
+- **Status**: Accepted
+- **Context**: Applying Instrument Serif Italic across every heading and section label created visual fatigue, and packing all settings onto Home felt crowded.
+- **Decision**: Use **Inter** (Regular, Medium, SemiBold, tabular figures) across all standard UI chrome and reserve **Instrument Serif Italic** strictly as a signature editorial accent (`onesec` wordmark, breathing ritual statement & countdown, and rare quiet empty states). Organize top-level views into a bespoke charcoal bottom navigation bar (`Guard` · `Insights` · `Settings`) with custom `Canvas` hairline icons (`1.6.dp` strokes, no Material 3 pill chrome).
+- **Consequences**: Cleaner visual hierarchy, calmer everyday scannability, and unmistakable editorial polish on the pause screen.
