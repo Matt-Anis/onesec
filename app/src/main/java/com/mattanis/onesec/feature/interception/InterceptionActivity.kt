@@ -1,0 +1,133 @@
+package com.mattanis.onesec.feature.interception
+
+import android.content.Intent
+import android.graphics.Color as AndroidColor
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.OnBackPressedCallback
+import androidx.activity.SystemBarStyle
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import com.mattanis.onesec.OneSecApp
+import com.mattanis.onesec.core.designsystem.theme.OneSecTheme
+import com.mattanis.onesec.core.model.OneSecState
+import com.mattanis.onesec.core.model.PauseConfigResolver
+import com.mattanis.onesec.core.model.PauseSettings
+import com.mattanis.onesec.service.InterceptionContract
+import kotlinx.coroutines.launch
+
+class InterceptionActivity : ComponentActivity() {
+
+    private var targetPackage by mutableStateOf("")
+    private var delaySeconds by mutableIntStateOf(PauseSettings.DEFAULT_GLOBAL_DELAY_SECONDS)
+    private var appLabel by mutableStateOf("")
+    private var handledByUserAction = false
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT),
+        )
+
+        if (!extractIntentExtras(intent)) {
+            finish()
+            return
+        }
+
+        // Pressing Back exits mindfully to Home rather than bypassing into the guarded app.
+        onBackPressedDispatcher.addCallback(
+            this,
+            object : OnBackPressedCallback(true) {
+                override fun handleOnBackPressed() {
+                    handleLeave()
+                }
+            },
+        )
+
+        val app = OneSecApp.from(this)
+
+        setContent {
+            val state by app.repository.state.collectAsState(initial = OneSecState())
+
+            LaunchedEffect(targetPackage) {
+                val resolved = app.installedAppsProvider.loadAppLabel(targetPackage)
+                if (!resolved.isNullOrBlank()) {
+                    appLabel = resolved
+                }
+            }
+
+            OneSecTheme {
+                InterceptionScreen(
+                    appLabel = appLabel.ifBlank { targetPackage },
+                    totalDelaySeconds = delaySeconds,
+                    cooldownMinutes = state.settings.cooldownMinutes,
+                    onLeave = { handleLeave() },
+                    onContinue = { handleContinue(state.settings.cooldownMinutes) },
+                )
+            }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handledByUserAction = false
+        extractIntentExtras(intent)
+    }
+
+    override fun onDestroy() {
+        if (!handledByUserAction && targetPackage.isNotBlank()) {
+            OneSecApp.from(this).interceptionEngine.onInterceptionDismissed(targetPackage)
+        }
+        super.onDestroy()
+    }
+
+    private fun extractIntentExtras(intent: Intent?): Boolean {
+        val pkg = intent?.getStringExtra(InterceptionContract.EXTRA_TARGET_PACKAGE)?.trim().orEmpty()
+        if (pkg.isEmpty()) return false
+        val delay = intent?.getIntExtra(
+            InterceptionContract.EXTRA_DELAY_SECONDS,
+            PauseSettings.DEFAULT_GLOBAL_DELAY_SECONDS,
+        ) ?: PauseSettings.DEFAULT_GLOBAL_DELAY_SECONDS
+
+        targetPackage = pkg
+        delaySeconds = PauseConfigResolver.clampDelaySeconds(delay)
+        appLabel = pkg.substringAfterLast('.')
+        return true
+    }
+
+    private fun handleLeave() {
+        if (handledByUserAction) return
+        handledByUserAction = true
+        val app = OneSecApp.from(this)
+        app.interceptionEngine.onUserLeft(targetPackage)
+        app.appScope.launch {
+            app.repository.recordMindfulExit()
+        }
+        val homeIntent = Intent(Intent.ACTION_MAIN).apply {
+            addCategory(Intent.CATEGORY_HOME)
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK
+        }
+        startActivity(homeIntent)
+        finish()
+    }
+
+    private fun handleContinue(cooldownMinutes: Int) {
+        if (handledByUserAction) return
+        handledByUserAction = true
+        val app = OneSecApp.from(this)
+        app.interceptionEngine.onUserContinued(targetPackage, cooldownMinutes)
+        app.appScope.launch {
+            app.repository.recordContinuedSession()
+        }
+        // Finishing this singleInstance task returns smoothly to the guarded app underneath.
+        finish()
+    }
+}
