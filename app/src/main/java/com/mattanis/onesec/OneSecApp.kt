@@ -5,7 +5,9 @@ import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.preferencesDataStore
+import com.mattanis.onesec.core.data.AndroidInstalledAppsProvider
 import com.mattanis.onesec.core.data.DataStoreOneSecRepository
+import com.mattanis.onesec.core.data.InstalledAppsProvider
 import com.mattanis.onesec.core.data.OneSecRepository
 
 private val Context.oneSecDataStore: DataStore<Preferences> by preferencesDataStore(
@@ -15,6 +17,10 @@ private val Context.oneSecDataStore: DataStore<Preferences> by preferencesDataSt
 class OneSecApp : Application() {
     val repository: OneSecRepository by lazy {
         DataStoreOneSecRepository(applicationContext.oneSecDataStore)
+    }
+
+    val installedAppsProvider: InstalledAppsProvider by lazy {
+        AndroidInstalledAppsProvider(applicationContext)
     }
 
     companion object {
