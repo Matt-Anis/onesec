@@ -86,7 +86,6 @@ class InterceptionActivity : ComponentActivity() {
                 InterceptionScreen(
                     appLabel = appLabel.ifBlank { targetPackage },
                     totalDelaySeconds = delaySeconds,
-                    cooldownMinutes = state.settings.cooldownMinutes,
                     attemptSummary = attemptSummary,
                     sessionKey = sessionNonce,
                     onLeave = { handleLeave() },

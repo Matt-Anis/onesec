@@ -8,35 +8,37 @@ import org.junit.Test
 class InterceptionRitualTest {
 
     @Test
-    fun calculatesProgressAndRemainingSecondsAcrossCountdown() {
-        val start = InterceptionRitual.snapshot("Instagram", totalDelaySeconds = 30, elapsedMs = 0L)
-        assertEquals(30, start.remainingSeconds)
-        assertEquals(0f, start.progress, 0.001f)
+    fun liquidFillStartsSlowAndAcceleratesTowardCompletion() {
+        val start = InterceptionRitual.snapshot(totalDelaySeconds = 30, elapsedMs = 0L)
+        val quarter = InterceptionRitual.snapshot(totalDelaySeconds = 30, elapsedMs = 7_500L)
+        val half = InterceptionRitual.snapshot(totalDelaySeconds = 30, elapsedMs = 15_000L)
+        val threeQuarters = InterceptionRitual.snapshot(totalDelaySeconds = 30, elapsedMs = 22_500L)
+        val done = InterceptionRitual.snapshot(totalDelaySeconds = 30, elapsedMs = 30_000L)
+
+        assertEquals(0f, start.liquidFillProgress, 0.0001f)
         assertFalse(start.isComplete)
-        assertEquals("Take a quiet breath.", start.prompt)
 
-        val mid = InterceptionRitual.snapshot("Instagram", totalDelaySeconds = 30, elapsedMs = 15_000L)
-        assertEquals(15, mid.remainingSeconds)
-        assertEquals(0.5f, mid.progress, 0.001f)
-        assertFalse(mid.isComplete)
+        // Slow start: at 50% real time, visual fill is under 22%
+        assertTrue(quarter.liquidFillProgress < 0.06f)
+        assertTrue(half.liquidFillProgress < 0.22f)
 
-        val almostDone = InterceptionRitual.snapshot("Instagram", totalDelaySeconds = 30, elapsedMs = 29_900L)
-        assertEquals(1, almostDone.remainingSeconds)
-        assertFalse(almostDone.isComplete)
+        // Second half covers significantly more visual fill than the first half
+        val firstHalfGain = half.liquidFillProgress - start.liquidFillProgress
+        val secondHalfGain = done.liquidFillProgress - half.liquidFillProgress
+        assertTrue(secondHalfGain > firstHalfGain * 3f)
 
-        val done = InterceptionRitual.snapshot("Instagram", totalDelaySeconds = 30, elapsedMs = 30_000L)
-        assertEquals(0, done.remainingSeconds)
-        assertEquals(1f, done.progress, 0.001f)
+        // Final quarter accelerates fastest
+        val finalQuarterGain = done.liquidFillProgress - threeQuarters.liquidFillProgress
+        assertTrue(finalQuarterGain > 0.45f)
+
+        assertEquals(1f, done.liquidFillProgress, 0.0001f)
         assertTrue(done.isComplete)
-        assertEquals("Still want to open Instagram?", done.prompt)
     }
 
     @Test
-    fun rotatesWaitingPromptsWithoutOutOfBounds() {
-        val p0 = InterceptionRitual.snapshot("YouTube", 60, 0L).prompt
-        val p1 = InterceptionRitual.snapshot("YouTube", 60, 6_500L).prompt
-        val p4 = InterceptionRitual.snapshot("YouTube", 60, 24_500L).prompt
-        assertTrue(p0 != p1)
-        assertEquals(p0, p4)
+    fun waveEnvelopeSettlesAtEmptyAndFull() {
+        assertEquals(0f, InterceptionRitual.waveEnvelope(0f), 0.0001f)
+        assertTrue(InterceptionRitual.waveEnvelope(0.5f) > 0.99f)
+        assertEquals(0f, InterceptionRitual.waveEnvelope(1f), 0.0001f)
     }
 }
