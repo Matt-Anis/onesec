@@ -10,12 +10,17 @@ import com.mattanis.onesec.core.data.DataStoreOneSecRepository
 import com.mattanis.onesec.core.data.InstalledAppsProvider
 import com.mattanis.onesec.core.data.OneSecRepository
 import com.mattanis.onesec.service.InterceptionEngine
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 
 private val Context.oneSecDataStore: DataStore<Preferences> by preferencesDataStore(
     name = "onesec_preferences",
 )
 
 class OneSecApp : Application() {
+    val appScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
     val repository: OneSecRepository by lazy {
         DataStoreOneSecRepository(applicationContext.oneSecDataStore)
     }

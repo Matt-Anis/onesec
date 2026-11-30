@@ -27,6 +27,19 @@
             </intent-filter>
         </activity>
 
+        <activity
+            android:name=".feature.interception.InterceptionActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:launchMode="singleInstance"
+            android:taskAffinity=""
+            android:theme="@style/Theme.OneSec">
+            <intent-filter>
+                <action android:name="com.mattanis.onesec.action.INTERCEPT" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+
         <service
             android:name=".service.OneSecAccessibilityService"
             android:exported="false"
