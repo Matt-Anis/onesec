@@ -33,37 +33,37 @@ Each milestone maps to a dedicated feature branch, atomic commits, and a merged 
 - [x] Preview / showcase screen rendered in `MainActivity` to inspect typography, spacing, and interactions on device
 - [x] Unit tests for formatting/duration helper logic
 
-## M3 — Core Domain & Persistence Layer (`feat/data-layer`)
-- [ ] Domain models: `GuardedApp`, `PauseSettings` (global delay, cooldown duration, enabled flag), `InterceptionEvent`
-- [ ] DataStore persistence for settings & guarded app configs (global default + per-app override)
-- [ ] Repository interface + implementation with reactive `Flow` APIs
-- [ ] Unit tests for config resolution (per-app override vs global default)
+## M3 — Core Domain & Persistence Layer (`feat/data-layer`) — PR #5
+- [x] Domain models: `GuardedAppConfig`, `PauseSettings` (global delay, cooldown duration, enabled flag), `InterceptionStats`
+- [x] DataStore persistence for settings & guarded app configs (global default + per-app override)
+- [x] Repository interface + implementation with reactive `Flow` APIs
+- [x] Unit tests for config resolution (per-app override vs global default) & persistence
 
-## M4 — Installed App Picker (`feat/app-picker`)
-- [ ] `InstalledAppsRepository` querying launcher apps via `<queries>` intent filter (excluding OneSec itself)
-- [ ] Fast icon loading & alphabetical + guarded-first sorting
-- [ ] Clean minimalist App Picker screen with live search, `OneSecToggle`, and per-app delay override bottom sheet/drawer
+## M4 — Installed App Picker (`feat/app-picker`) — PR #6
+- [x] `InstalledAppsProvider` querying launcher apps via `<queries>` intent filter (excluding OneSec itself)
+- [x] Fast LRU icon loading & guarded-first alphabetical sorting
+- [x] Clean minimalist App Picker screen with live search, `OneSecToggle`, and per-app delay override overlay
 
-## M5 — App-Launch Interception Engine (`feat/interception-service`)
-- [ ] Pure-Kotlin `InterceptionPolicy` state machine (package filtering, debounce, active session cooldown/grace period, screen-off reset) with comprehensive JVM unit tests
-- [ ] `OneSecAccessibilityService` listening to `TYPE_WINDOW_STATE_CHANGED`
-- [ ] Permission state monitor (`AccessibilityService` enabled + `SYSTEM_ALERT_WINDOW` granted)
-- [ ] Reliable launch of `InterceptionActivity` over target app
+## M5 — App-Launch Interception Engine (`feat/interception-service`) — PR #7
+- [x] Pure-Kotlin `InterceptionEngine` state machine (package filtering, debounce, active session cooldown/grace period, screen-off reset) with comprehensive JVM unit tests
+- [x] `OneSecAccessibilityService` listening to `TYPE_WINDOW_STATE_CHANGED`
+- [x] Permission state monitor (`AccessibilityService` enabled + `SYSTEM_ALERT_WINDOW` granted + battery exemption)
+- [x] Reliable launch contract for `InterceptionActivity` over target app
 
-## M6 — Editorial Loading / Breathing Screen (`feat/loading-screen`)
-- [ ] Dedicated full-screen `InterceptionActivity` (`singleInstance`, `excludeFromRecents`, lock-free smooth entry)
-- [ ] Quiet charcoal screen with Instrument Serif Italic prompt (e.g., *"Take a breath before Instagram."*)
-- [ ] Smooth, restrained hairline countdown progress & tabular seconds display
-- [ ] Post-wait calm choice: **Continue to \<App\>** (grants cooldown session & resumes app) vs **Leave** (returns to home screen)
-- [ ] Back-button handling (exits to home rather than bypassing into target app)
+## M6 — Editorial Loading / Breathing Screen (`feat/loading-screen`) — PR #8
+- [x] Dedicated full-screen `InterceptionActivity` (`singleInstance`, `excludeFromRecents`, smooth entry)
+- [x] Quiet charcoal screen with Instrument Serif Italic prompt and subtle breathing cadence
+- [x] Smooth, restrained hairline countdown progress & tabular seconds display
+- [x] Post-wait calm choice: **Leave** (returns to home screen) vs **Continue to \<App\>** (grants cooldown session & resumes app)
+- [x] Back-button handling (exits to home rather than bypassing into target app)
 
-## M7 — Home Dashboard & Guided Onboarding (`feat/home-and-onboarding`)
-- [ ] Editorial Home screen: global default duration control, active cooldown setting, list of guarded apps with quick edit, quiet pause summary (mindful exits vs continues)
-- [ ] Minimalist permission setup flow guiding user through Accessibility Service & Display Over Other Apps without clutter
-- [ ] Navigation wiring (`Home` ↔ `AppPicker` ↔ `Settings/Permissions`)
+## M7 — Home Dashboard & Guided Onboarding (`feat/home-and-onboarding`) — PR #9
+- [x] Editorial Home screen: master guarding toggle, global default duration control, active cooldown setting, list of guarded apps with quick edit, quiet pause summary (mindful exits & rate), pause preview
+- [x] Minimalist permission setup flow guiding user through Accessibility Service, Display Over Other Apps, and optional unrestricted battery
+- [x] Navigation wiring (`Home` ↔ `AppPicker` ↔ `Permissions`)
 
 ## M8 — Polish, Edge Cases & Release Build (`feat/polish-and-release`)
-- [ ] Screen-off broadcast receiver to optionally reset active cooldowns
-- [ ] Split-screen / system dialog / keyboard exclusion hardening
-- [ ] App icon (monochrome charcoal + italic monogram)
-- [ ] Release build configuration (`R8`/ProGuard rules) & final verification checklist
+- [x] Screen-off broadcast receiver to reset active cooldowns (implemented in M5)
+- [ ] Split-screen / system dialog / Android 13+ restricted-settings UX hardening
+- [ ] Custom monochrome adaptive app icon (charcoal + italic monogram)
+- [ ] Release build verification (`assembleRelease` with R8/ProGuard) & real-device test checklist
