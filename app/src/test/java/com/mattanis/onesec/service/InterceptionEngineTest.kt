@@ -4,6 +4,8 @@ import com.mattanis.onesec.core.model.GuardedAppConfig
 import com.mattanis.onesec.core.model.OneSecState
 import com.mattanis.onesec.core.model.PauseSettings
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 class InterceptionEngineTest {
@@ -49,13 +51,11 @@ class InterceptionEngineTest {
             InterceptionDecision.Intercept("com.instagram.android", 30),
             engine.onForegroundPackageChanged("com.instagram.android", state),
         )
-        // Duplicate accessibility events for the same launch should not re-trigger
         nowMs += 200L
         assertEquals(
             InterceptionDecision.Ignore,
             engine.onForegroundPackageChanged("com.instagram.android", state),
         )
-        // Own package & system UI are ignored
         assertEquals(
             InterceptionDecision.Ignore,
             engine.onForegroundPackageChanged("com.mattanis.onesec", state),
@@ -67,7 +67,43 @@ class InterceptionEngineTest {
     }
 
     @Test
-    fun grantsCooldownAfterUserContinuesAndReTriggersAfterExpiry() {
+    fun reTriggersWhileStayingContinuouslyInAppAfterSessionWindowExpires() {
+        val engine = createEngine()
+        val state = guardedState(cooldownMinutes = 1)
+
+        assertEquals(
+            InterceptionDecision.Intercept("com.instagram.android", 30),
+            engine.onForegroundPackageChanged("com.instagram.android", state),
+        )
+        engine.onUserContinued("com.instagram.android", cooldownMinutes = 1)
+
+        val scheduled = engine.activeSessionWindow.value
+        assertNotNull(scheduled)
+        assertEquals("com.instagram.android", scheduled!!.packageName)
+        assertEquals(nowMs + 60_000L, scheduled.expiresAtMs)
+
+        // Before expiry, timer callback and window events do not re-trigger
+        nowMs += 30_000L
+        assertEquals(
+            InterceptionDecision.Ignore,
+            engine.onSessionWindowExpired("com.instagram.android", state),
+        )
+        assertEquals(
+            InterceptionDecision.Ignore,
+            engine.onForegroundPackageChanged("com.instagram.android", state),
+        )
+
+        // At expiry, even if the user never left Instagram, timer re-triggers pause!
+        nowMs += 30_000L
+        assertEquals(
+            InterceptionDecision.Intercept("com.instagram.android", 30),
+            engine.onSessionWindowExpired("com.instagram.android", state),
+        )
+        assertNull(engine.activeSessionWindow.value)
+    }
+
+    @Test
+    fun cancelsActiveTimerOnAppSwitchAndReArmsOnReturnBeforeExpiry() {
         val engine = createEngine()
         val state = guardedState(cooldownMinutes = 5)
 
@@ -76,24 +112,29 @@ class InterceptionEngineTest {
             engine.onForegroundPackageChanged("com.instagram.android", state),
         )
         engine.onUserContinued("com.instagram.android", cooldownMinutes = 5)
+        assertNotNull(engine.activeSessionWindow.value)
 
-        // Switching away and returning within 5 minutes does not re-trigger
+        // Leaving to launcher cancels active session timer
         nowMs += 60_000L
         assertEquals(
             InterceptionDecision.Ignore,
             engine.onForegroundPackageChanged("com.android.launcher", state),
         )
+        assertNull(engine.activeSessionWindow.value)
+
+        // Returning before 5 minutes re-arms the remaining timer without intercepting
         nowMs += 60_000L
         assertEquals(
             InterceptionDecision.Ignore,
             engine.onForegroundPackageChanged("com.instagram.android", state),
         )
+        assertNotNull(engine.activeSessionWindow.value)
 
-        // After 5 minutes expire, re-entering intercepts again
-        nowMs += 4 * 60_000L
+        // Once 5 minutes elapse while back in Instagram, it re-triggers
+        nowMs += 3 * 60_000L
         assertEquals(
             InterceptionDecision.Intercept("com.instagram.android", 30),
-            engine.onForegroundPackageChanged("com.instagram.android", state),
+            engine.onSessionWindowExpired("com.instagram.android", state),
         )
     }
 
@@ -108,8 +149,8 @@ class InterceptionEngineTest {
             engine.onForegroundPackageChanged("com.google.android.youtube", state, transientWithIme),
         )
         engine.onUserContinued("com.google.android.youtube", cooldownMinutes = 0)
+        assertNull(engine.activeSessionWindow.value)
 
-        // Immediate focus back on YouTube and keyboard popups stay allowed
         assertEquals(
             InterceptionDecision.Ignore,
             engine.onForegroundPackageChanged("com.google.android.youtube", state, transientWithIme),
@@ -117,10 +158,6 @@ class InterceptionEngineTest {
         assertEquals(
             InterceptionDecision.Ignore,
             engine.onForegroundPackageChanged("com.google.android.inputmethod.latin", state, transientWithIme),
-        )
-        assertEquals(
-            InterceptionDecision.Ignore,
-            engine.onForegroundPackageChanged("com.google.android.youtube", state, transientWithIme),
         )
 
         // Going Home ends the single session; reopening YouTube intercepts immediately
@@ -145,15 +182,14 @@ class InterceptionEngineTest {
         )
         engine.onUserLeft("com.instagram.android")
 
-        // Trying again immediately after leaving intercepts again
         assertEquals(
             InterceptionDecision.Intercept("com.instagram.android", 30),
             engine.onForegroundPackageChanged("com.instagram.android", state),
         )
         engine.onUserContinued("com.instagram.android", cooldownMinutes = 5)
 
-        // Screen off with reset enabled clears active cooldown
         engine.onScreenOff(resetCooldownOnScreenOff = true)
+        assertNull(engine.activeSessionWindow.value)
         assertEquals(0L, engine.remainingCooldownMs("com.instagram.android"))
         assertEquals(
             InterceptionDecision.Intercept("com.instagram.android", 30),

@@ -19,7 +19,7 @@ data class PauseSettings(
         const val DEFAULT_COOLDOWN_MINUTES: Int = 5
         const val MIN_COOLDOWN_MINUTES: Int = 0
         const val MAX_COOLDOWN_MINUTES: Int = 60
-        val CooldownPresetsMinutes: List<Int> = listOf(0, 2, 5, 10, 15)
+        val CooldownPresetsMinutes: List<Int> = listOf(0, 1, 5, 10, 15)
     }
 }
 
