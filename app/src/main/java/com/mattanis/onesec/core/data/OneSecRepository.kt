@@ -1,0 +1,17 @@
+package com.mattanis.onesec.core.data
+
+import com.mattanis.onesec.core.model.OneSecState
+import kotlinx.coroutines.flow.Flow
+
+interface OneSecRepository {
+    val state: Flow<OneSecState>
+
+    suspend fun setGuardingEnabled(enabled: Boolean)
+    suspend fun setGlobalDelaySeconds(seconds: Int)
+    suspend fun setCooldownMinutes(minutes: Int)
+    suspend fun setResetCooldownOnScreenOff(reset: Boolean)
+    suspend fun setAppGuarded(packageName: String, guarded: Boolean)
+    suspend fun setAppCustomDelay(packageName: String, customDelaySeconds: Int?)
+    suspend fun recordMindfulExit()
+    suspend fun recordContinuedSession()
+}
