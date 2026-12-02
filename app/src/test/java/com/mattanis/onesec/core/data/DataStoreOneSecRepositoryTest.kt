@@ -1,6 +1,8 @@
 package com.mattanis.onesec.core.data
 
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
 import com.mattanis.onesec.core.model.PauseAnimationStyle
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
@@ -37,6 +39,7 @@ class DataStoreOneSecRepositoryTest {
 
         val initial = repo.state.first()
         assertEquals(30, initial.settings.globalDelaySeconds)
+        assertTrue(initial.settings.sessionRecheckEnabled)
         assertEquals(5, initial.settings.cooldownMinutes)
         assertTrue(initial.settings.guardingEnabled)
         assertEquals(PauseAnimationStyle.LIQUID, initial.settings.animationStyle)
@@ -45,6 +48,7 @@ class DataStoreOneSecRepositoryTest {
         assertTrue(initial.guardedApps.isEmpty())
 
         repo.setGlobalDelaySeconds(45)
+        repo.setSessionRecheckEnabled(false)
         repo.setCooldownMinutes(10)
         repo.setResetCooldownOnScreenOff(false)
         repo.setPauseAnimationStyle(PauseAnimationStyle.DRAW)
@@ -58,6 +62,7 @@ class DataStoreOneSecRepositoryTest {
 
         val updated = repo.state.first()
         assertEquals(45, updated.settings.globalDelaySeconds)
+        assertFalse(updated.settings.sessionRecheckEnabled)
         assertEquals(10, updated.settings.cooldownMinutes)
         assertFalse(updated.settings.resetCooldownOnScreenOff)
         assertEquals(PauseAnimationStyle.DRAW, updated.settings.animationStyle)
@@ -78,5 +83,23 @@ class DataStoreOneSecRepositoryTest {
         repo.setAppCustomDelay("com.instagram.android", null)
         val afterClear = repo.state.first()
         assertNull(afterClear.guardedApps["com.instagram.android"])
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun migratesLegacyZeroCooldownToDisabledSessionRecheck() = runTest(UnconfinedTestDispatcher()) {
+        val file = File(tempFolder.newFolder(), "onesec_legacy.preferences_pb")
+        val dataStore = PreferenceDataStoreFactory.create(
+            scope = backgroundScope,
+            produceFile = { file },
+        )
+        dataStore.edit { prefs ->
+            prefs[intPreferencesKey("cooldown_minutes")] = 0
+        }
+
+        val repo = DataStoreOneSecRepository(dataStore)
+        val migrated = repo.state.first()
+        assertFalse(migrated.settings.sessionRecheckEnabled)
+        assertEquals(5, migrated.settings.cooldownMinutes)
     }
 }

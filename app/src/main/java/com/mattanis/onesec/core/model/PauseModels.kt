@@ -20,6 +20,7 @@ data class GuardedAppConfig(
 
 data class PauseSettings(
     val globalDelaySeconds: Int = DEFAULT_GLOBAL_DELAY_SECONDS,
+    val sessionRecheckEnabled: Boolean = true,
     val cooldownMinutes: Int = DEFAULT_COOLDOWN_MINUTES,
     val resetCooldownOnScreenOff: Boolean = true,
     val guardingEnabled: Boolean = true,
@@ -30,9 +31,9 @@ data class PauseSettings(
     companion object {
         const val DEFAULT_GLOBAL_DELAY_SECONDS: Int = 30
         const val DEFAULT_COOLDOWN_MINUTES: Int = 5
-        const val MIN_COOLDOWN_MINUTES: Int = 0
+        const val MIN_COOLDOWN_MINUTES: Int = 1
         const val MAX_COOLDOWN_MINUTES: Int = 60
-        val CooldownPresetsMinutes: List<Int> = listOf(0, 1, 5, 10, 15)
+        val CooldownPresetsMinutes: List<Int> = listOf(1, 5, 10, 15)
     }
 }
 
@@ -85,9 +86,11 @@ object PauseConfigResolver {
     fun formatCooldownLabel(minutes: Int): String {
         val clamped = clampCooldownMinutes(minutes)
         return when (clamped) {
-            0 -> "Always pause"
             1 -> "1 min"
             else -> "$clamped min"
         }
     }
+
+    fun formatSessionRecheckLabel(enabled: Boolean, minutes: Int): String =
+        if (!enabled) "Off" else formatCooldownLabel(minutes)
 }

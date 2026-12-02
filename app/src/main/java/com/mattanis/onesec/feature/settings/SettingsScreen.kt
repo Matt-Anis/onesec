@@ -1,7 +1,12 @@
 package com.mattanis.onesec.feature.settings
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -54,6 +59,7 @@ fun SettingsScreen(
     hasAnalyticsHistory: Boolean,
     onToggleGuarding: (Boolean) -> Unit,
     onGlobalDelayChange: (Int) -> Unit,
+    onSessionRecheckEnabledChange: (Boolean) -> Unit,
     onCooldownMinutesChange: (Int) -> Unit,
     onResetOnScreenOffChange: (Boolean) -> Unit,
     onOpenPauseScreenSettings: () -> Unit,
@@ -134,7 +140,7 @@ fun SettingsScreen(
                 }
             }
 
-            // 3. Session & grace window
+            // 3. Session re-check window
             Column(verticalArrangement = Arrangement.spacedBy(spacing.sm)) {
                 OneSecText(
                     text = "SESSION RE-CHECK WINDOW",
@@ -143,15 +149,51 @@ fun SettingsScreen(
                 )
                 OneSecSurface {
                     Column(verticalArrangement = Arrangement.spacedBy(spacing.md)) {
-                        OneSecText(
-                            text = "After continuing, pause again once this time elapses — even if you stay in the app.",
-                            style = typography.caption,
-                            color = colors.inkSecondary,
-                        )
-                        CooldownChipsRow(
-                            selectedMinutes = state.settings.cooldownMinutes,
-                            onSelect = onCooldownMinutesChange,
-                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                OneSecText(
+                                    text = "Periodic re-check",
+                                    style = typography.bodyMedium,
+                                    color = colors.inkPrimary,
+                                )
+                                OneSecText(
+                                    text = if (state.settings.sessionRecheckEnabled) {
+                                        "Pause again every ${state.settings.cooldownMinutes}m while staying in an app"
+                                    } else {
+                                        "Off · won't interrupt while you stay in an app"
+                                    },
+                                    style = typography.caption,
+                                    color = colors.inkSecondary,
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(spacing.sm))
+                            OneSecToggle(
+                                checked = state.settings.sessionRecheckEnabled,
+                                onCheckedChange = onSessionRecheckEnabledChange,
+                            )
+                        }
+                        AnimatedVisibility(
+                            visible = state.settings.sessionRecheckEnabled,
+                            enter = fadeIn(
+                                tween(OneSecMotion.DurationShortMs, easing = OneSecMotion.EasingMeasured),
+                            ) + expandVertically(
+                                tween(OneSecMotion.DurationShortMs, easing = OneSecMotion.EasingMeasured),
+                            ),
+                            exit = fadeOut(
+                                tween(OneSecMotion.DurationShortMs, easing = OneSecMotion.EasingMeasured),
+                            ) + shrinkVertically(
+                                tween(OneSecMotion.DurationShortMs, easing = OneSecMotion.EasingMeasured),
+                            ),
+                        ) {
+                            CooldownChipsRow(
+                                selectedMinutes = state.settings.cooldownMinutes,
+                                onSelect = onCooldownMinutesChange,
+                            )
+                        }
                         OneSecHairline()
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -336,7 +378,7 @@ private fun CooldownChipsRow(
                 contentAlignment = Alignment.Center,
             ) {
                 OneSecText(
-                    text = if (minutes == 0) "Always" else "${minutes}m",
+                    text = "${minutes}m",
                     style = OneSecTheme.typography.caption,
                     color = labelColor,
                 )

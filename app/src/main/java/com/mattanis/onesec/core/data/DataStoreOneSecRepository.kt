@@ -21,13 +21,19 @@ class DataStoreOneSecRepository(
 ) : OneSecRepository {
 
     override val state: Flow<OneSecState> = dataStore.data.map { prefs ->
+        val rawCooldown = prefs[KEY_COOLDOWN_MINUTES]
+        val sessionRecheckEnabled = prefs[KEY_SESSION_RECHECK_ENABLED] ?: (rawCooldown != 0)
+        val cooldownMinutes = if (rawCooldown == null || rawCooldown <= 0) {
+            PauseSettings.DEFAULT_COOLDOWN_MINUTES
+        } else {
+            PauseConfigResolver.clampCooldownMinutes(rawCooldown)
+        }
         val settings = PauseSettings(
             globalDelaySeconds = PauseConfigResolver.clampDelaySeconds(
                 prefs[KEY_GLOBAL_DELAY_SECONDS] ?: PauseSettings.DEFAULT_GLOBAL_DELAY_SECONDS,
             ),
-            cooldownMinutes = PauseConfigResolver.clampCooldownMinutes(
-                prefs[KEY_COOLDOWN_MINUTES] ?: PauseSettings.DEFAULT_COOLDOWN_MINUTES,
-            ),
+            sessionRecheckEnabled = sessionRecheckEnabled,
+            cooldownMinutes = cooldownMinutes,
             resetCooldownOnScreenOff = prefs[KEY_RESET_COOLDOWN_SCREEN_OFF] ?: true,
             guardingEnabled = prefs[KEY_GUARDING_ENABLED] ?: true,
             animationStyle = PauseAnimationStyle.fromRaw(prefs[KEY_PAUSE_ANIMATION_STYLE]),
@@ -55,6 +61,12 @@ class DataStoreOneSecRepository(
     override suspend fun setGlobalDelaySeconds(seconds: Int) {
         dataStore.edit { prefs ->
             prefs[KEY_GLOBAL_DELAY_SECONDS] = PauseConfigResolver.clampDelaySeconds(seconds)
+        }
+    }
+
+    override suspend fun setSessionRecheckEnabled(enabled: Boolean) {
+        dataStore.edit { prefs ->
+            prefs[KEY_SESSION_RECHECK_ENABLED] = enabled
         }
     }
 
@@ -148,6 +160,7 @@ class DataStoreOneSecRepository(
     private companion object {
         val KEY_GUARDING_ENABLED = booleanPreferencesKey("guarding_enabled")
         val KEY_GLOBAL_DELAY_SECONDS = intPreferencesKey("global_delay_seconds")
+        val KEY_SESSION_RECHECK_ENABLED = booleanPreferencesKey("session_recheck_enabled")
         val KEY_COOLDOWN_MINUTES = intPreferencesKey("cooldown_minutes")
         val KEY_RESET_COOLDOWN_SCREEN_OFF = booleanPreferencesKey("reset_cooldown_screen_off")
         val KEY_PAUSE_ANIMATION_STYLE = stringPreferencesKey("pause_animation_style")
