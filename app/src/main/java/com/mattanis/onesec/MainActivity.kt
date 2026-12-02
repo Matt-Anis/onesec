@@ -306,6 +306,9 @@ class MainActivity : ComponentActivity() {
                                                 onGlobalDelayChange = { seconds ->
                                                     scope.launch { app.repository.setGlobalDelaySeconds(seconds) }
                                                 },
+                                                onSessionRecheckEnabledChange = { enabled ->
+                                                    scope.launch { app.repository.setSessionRecheckEnabled(enabled) }
+                                                },
                                                 onCooldownMinutesChange = { minutes ->
                                                     scope.launch { app.repository.setCooldownMinutes(minutes) }
                                                 },
