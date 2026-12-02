@@ -1,6 +1,7 @@
 package com.mattanis.onesec.core.analytics
 
 import com.mattanis.onesec.core.model.AppUsageSessionRecord
+import com.mattanis.onesec.core.model.LiveForegroundSession
 import com.mattanis.onesec.core.model.PhoneUnlockRecord
 import java.time.DayOfWeek
 import java.time.Instant
@@ -250,6 +251,46 @@ object PhoneUsageCalculator {
             screenTimeTrendBars = trendBars,
             topApps = topApps,
         )
+    }
+
+    fun computeTodayScreenTimeMs(
+        sessions: List<AppUsageSessionRecord>,
+        liveSession: LiveForegroundSession?,
+        excludedPackages: Set<String> = emptySet(),
+        nowMs: Long = System.currentTimeMillis(),
+        zoneId: ZoneId = ZoneId.systemDefault(),
+    ): Long {
+        val today = Instant.ofEpochMilli(nowMs).atZone(zoneId).toLocalDate()
+        val startMs = today.atStartOfDay(zoneId).toInstant().toEpochMilli()
+        if (nowMs <= startMs) return 0L
+
+        var total = 0L
+        for (session in sessions) {
+            if (session.packageName.isBlank() || session.packageName in excludedPackages) continue
+            total += clampedDurationMs(session, startMs, nowMs)
+        }
+
+        if (liveSession != null &&
+            liveSession.packageName.isNotBlank() &&
+            liveSession.packageName !in excludedPackages
+        ) {
+            val liveStart = maxOf(liveSession.startedAtMs, startMs)
+            if (nowMs > liveStart) {
+                total += (nowMs - liveStart)
+            }
+        }
+        return total
+    }
+
+    fun computeTodayUnlockCount(
+        unlocks: List<PhoneUnlockRecord>,
+        nowMs: Long = System.currentTimeMillis(),
+        zoneId: ZoneId = ZoneId.systemDefault(),
+    ): Int {
+        val today = Instant.ofEpochMilli(nowMs).atZone(zoneId).toLocalDate()
+        val startMs = today.atStartOfDay(zoneId).toInstant().toEpochMilli()
+        if (nowMs <= startMs) return 0
+        return unlocks.count { it.timestampMs in startMs..nowMs }
     }
 
     fun formatShortDurationBar(durationMs: Long): String {

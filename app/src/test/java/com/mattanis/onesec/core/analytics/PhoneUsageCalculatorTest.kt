@@ -1,6 +1,7 @@
 package com.mattanis.onesec.core.analytics
 
 import com.mattanis.onesec.core.model.AppUsageSessionRecord
+import com.mattanis.onesec.core.model.LiveForegroundSession
 import com.mattanis.onesec.core.model.PhoneUnlockRecord
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -165,5 +166,35 @@ class PhoneUsageCalculatorTest {
         assertEquals(30 * 60_000L, avgSnap.dailyAverageScreenTimeMs)
         assertEquals(1f, avgSnap.dailyAverageUnlocks, 0.01f)
         assertEquals(7, avgSnap.screenTimeTrendBars.size)
+    }
+
+    @Test
+    fun `live today screen time includes active session and excludes launcher`() {
+        val todayMorning = ZonedDateTime.of(2026, 6, 15, 9, 0, 0, 0, zone).toInstant().toEpochMilli()
+        val yesterdayEvening = ZonedDateTime.of(2026, 6, 14, 19, 0, 0, 0, zone).toInstant().toEpochMilli()
+        val sessions = listOf(
+            AppUsageSessionRecord(1, "com.instagram.android", todayMorning, todayMorning + 20 * 60_000L),
+            AppUsageSessionRecord(2, "com.android.launcher", todayMorning, todayMorning + 10 * 60_000L),
+            AppUsageSessionRecord(3, "com.youtube", yesterdayEvening, yesterdayEvening + 40 * 60_000L),
+        )
+        val live = LiveForegroundSession(
+            packageName = "com.youtube",
+            startedAtMs = nowMs - 5 * 60_000L,
+        )
+        val unlocks = listOf(
+            PhoneUnlockRecord(1, yesterdayEvening),
+            PhoneUnlockRecord(2, todayMorning),
+            PhoneUnlockRecord(3, nowMs - 1_000L),
+        )
+
+        val totalToday = PhoneUsageCalculator.computeTodayScreenTimeMs(
+            sessions = sessions,
+            liveSession = live,
+            excludedPackages = setOf("com.android.launcher"),
+            nowMs = nowMs,
+            zoneId = zone,
+        )
+        assertEquals(25 * 60_000L, totalToday)
+        assertEquals(2, PhoneUsageCalculator.computeTodayUnlockCount(unlocks, nowMs = nowMs, zoneId = zone))
     }
 }
