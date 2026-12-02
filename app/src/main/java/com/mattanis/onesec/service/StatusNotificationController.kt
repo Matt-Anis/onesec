@@ -67,11 +67,35 @@ class StatusNotificationController(
             .setOnlyAlertOnce(true)
             .setSilent(true)
             .setAutoCancel(false)
-            .setShowWhen(false)
             .setCategory(NotificationCompat.CATEGORY_STATUS)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setContentIntent(contentPendingIntent)
             .setDeleteIntent(deletePendingIntent)
+
+        when (content.chronometerMode) {
+            ChronometerMode.COUNT_UP -> {
+                builder
+                    .setShowWhen(true)
+                    .setWhen(content.chronometerBaseEpochMs)
+                    .setUsesChronometer(true)
+                    .setChronometerCountDown(false)
+            }
+
+            ChronometerMode.COUNT_DOWN -> {
+                builder
+                    .setShowWhen(true)
+                    .setWhen(content.chronometerBaseEpochMs)
+                    .setUsesChronometer(true)
+                    .setChronometerCountDown(true)
+            }
+
+            ChronometerMode.NONE -> {
+                builder
+                    .setShowWhen(false)
+                    .setUsesChronometer(false)
+                    .setChronometerCountDown(false)
+            }
+        }
 
         if (content.progressMax > 0) {
             builder.setProgress(content.progressMax, content.progressCurrent, false)
