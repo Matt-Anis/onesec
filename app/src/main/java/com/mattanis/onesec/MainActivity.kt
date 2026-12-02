@@ -1,12 +1,18 @@
 package com.mattanis.onesec
 
+import android.Manifest
+import android.content.pm.PackageManager
 import android.graphics.Color as AndroidColor
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -17,6 +23,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
@@ -96,6 +103,57 @@ class MainActivity : ComponentActivity() {
             var activeDetail by remember { mutableStateOf<DetailScreen?>(null) }
             var permissionStatus by remember { mutableStateOf(PermissionStatusProvider.check(this)) }
             var resumeTimestampMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
+            var openedSettingsFallback by remember { mutableStateOf(false) }
+
+            val notificationPermissionLauncher = rememberLauncherForActivityResult(
+                contract = ActivityResultContracts.RequestPermission(),
+            ) { granted ->
+                permissionStatus = PermissionStatusProvider.check(this@MainActivity)
+                if (granted) {
+                    app.requestNotificationRefresh()
+                } else if (openedSettingsFallback) {
+                    openedSettingsFallback = false
+                    if (
+                        Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                        !shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS)
+                    ) {
+                        runCatching {
+                            startActivity(PermissionStatusProvider.notificationSettingsIntent(this@MainActivity))
+                        }
+                    }
+                }
+            }
+
+            fun requestNotificationAccess(openSettingsOnManageOrDenied: Boolean) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    val runtimeGranted = ContextCompat.checkSelfPermission(
+                        this@MainActivity,
+                        Manifest.permission.POST_NOTIFICATIONS,
+                    ) == PackageManager.PERMISSION_GRANTED
+                    if (!runtimeGranted) {
+                        openedSettingsFallback = openSettingsOnManageOrDenied
+                        notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        return
+                    }
+                }
+                if (openSettingsOnManageOrDenied) {
+                    runCatching {
+                        startActivity(PermissionStatusProvider.notificationSettingsIntent(this@MainActivity))
+                    }
+                }
+            }
+
+            LaunchedEffect(state.settings.persistentNotificationEnabled, permissionStatus.allCorePermissionsGranted) {
+                if (
+                    !hasPromptedNotificationPermission &&
+                    state.settings.persistentNotificationEnabled &&
+                    permissionStatus.allCorePermissionsGranted &&
+                    !permissionStatus.notificationsGranted
+                ) {
+                    hasPromptedNotificationPermission = true
+                    requestNotificationAccess(openSettingsOnManageOrDenied = false)
+                }
+            }
 
             val overview = remember(allEvents, resumeTimestampMs) {
                 AnalyticsCalculator.computeOverview(
@@ -110,6 +168,7 @@ class MainActivity : ComponentActivity() {
                     if (event == Lifecycle.Event.ON_RESUME) {
                         permissionStatus = PermissionStatusProvider.check(this@MainActivity)
                         resumeTimestampMs = System.currentTimeMillis()
+                        app.requestNotificationRefresh()
                     }
                 }
                 lifecycleOwner.lifecycle.addObserver(observer)
@@ -180,6 +239,9 @@ class MainActivity : ComponentActivity() {
                                     runCatching {
                                         startActivity(PermissionStatusProvider.batteryOptimizationSettingsIntent())
                                     }
+                                },
+                                onRequestNotifications = {
+                                    requestNotificationAccess(openSettingsOnManageOrDenied = true)
                                 },
                                 onDone = { activeDetail = null },
                             )
@@ -320,6 +382,14 @@ class MainActivity : ComponentActivity() {
                                                         app.repository.setResetCooldownOnScreenOff(reset)
                                                     }
                                                 },
+                                                onPersistentNotificationChange = { enabled ->
+                                                    scope.launch {
+                                                        app.repository.setPersistentNotificationEnabled(enabled)
+                                                    }
+                                                },
+                                                onRequestNotificationPermission = {
+                                                    requestNotificationAccess(openSettingsOnManageOrDenied = true)
+                                                },
                                                 onOpenPauseScreenSettings = {
                                                     activeDetail = DetailScreen.PauseScreenSettings
                                                 },
@@ -346,5 +416,9 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    private companion object {
+        var hasPromptedNotificationPermission: Boolean = false
     }
 }
