@@ -16,9 +16,13 @@ import com.mattanis.onesec.core.data.RoomLimitRepository
 import com.mattanis.onesec.core.data.db.OneSecDatabase
 import com.mattanis.onesec.service.ForegroundUsageTracker
 import com.mattanis.onesec.service.InterceptionEngine
+import com.mattanis.onesec.service.StatusNotificationController
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 
 private val Context.oneSecDataStore: DataStore<Preferences> by preferencesDataStore(
     name = "onesec_preferences",
@@ -58,6 +62,17 @@ class OneSecApp : Application() {
 
     val usageTracker: ForegroundUsageTracker by lazy {
         ForegroundUsageTracker()
+    }
+
+    val statusNotificationController: StatusNotificationController by lazy {
+        StatusNotificationController(applicationContext)
+    }
+
+    private val _notificationRefreshTrigger = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    val notificationRefreshTrigger: SharedFlow<Unit> = _notificationRefreshTrigger.asSharedFlow()
+
+    fun requestNotificationRefresh() {
+        _notificationRefreshTrigger.tryEmit(Unit)
     }
 
     companion object {

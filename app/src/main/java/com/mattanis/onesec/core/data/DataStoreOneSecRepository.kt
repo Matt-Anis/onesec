@@ -39,6 +39,7 @@ class DataStoreOneSecRepository(
             ),
             resetCooldownOnScreenOff = prefs[KEY_RESET_COOLDOWN_SCREEN_OFF] ?: true,
             guardingEnabled = prefs[KEY_GUARDING_ENABLED] ?: true,
+            persistentNotificationEnabled = prefs[KEY_PERSISTENT_NOTIFICATION_ENABLED] ?: true,
             animationStyle = PauseAnimationStyle.fromRaw(prefs[KEY_PAUSE_ANIMATION_STYLE]),
             showAttemptsOnPause = prefs[KEY_SHOW_ATTEMPTS_ON_PAUSE] ?: true,
             showSecondsOnPause = prefs[KEY_SHOW_SECONDS_ON_PAUSE] ?: false,
@@ -88,6 +89,12 @@ class DataStoreOneSecRepository(
     override suspend fun setResetCooldownOnScreenOff(reset: Boolean) {
         dataStore.edit { prefs ->
             prefs[KEY_RESET_COOLDOWN_SCREEN_OFF] = reset
+        }
+    }
+
+    override suspend fun setPersistentNotificationEnabled(enabled: Boolean) {
+        dataStore.edit { prefs ->
+            prefs[KEY_PERSISTENT_NOTIFICATION_ENABLED] = enabled
         }
     }
 
@@ -173,6 +180,7 @@ class DataStoreOneSecRepository(
         val KEY_COOLDOWN_MINUTES = intPreferencesKey("cooldown_minutes")
         val KEY_REOPEN_GRACE_SECONDS = intPreferencesKey("reopen_grace_seconds")
         val KEY_RESET_COOLDOWN_SCREEN_OFF = booleanPreferencesKey("reset_cooldown_screen_off")
+        val KEY_PERSISTENT_NOTIFICATION_ENABLED = booleanPreferencesKey("persistent_notification_enabled")
         val KEY_PAUSE_ANIMATION_STYLE = stringPreferencesKey("pause_animation_style")
         val KEY_SHOW_ATTEMPTS_ON_PAUSE = booleanPreferencesKey("show_attempts_on_pause")
         val KEY_SHOW_SECONDS_ON_PAUSE = booleanPreferencesKey("show_seconds_on_pause")
