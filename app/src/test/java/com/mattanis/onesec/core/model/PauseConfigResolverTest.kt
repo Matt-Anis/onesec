@@ -72,4 +72,18 @@ class PauseConfigResolverTest {
         assertEquals("Off", PauseConfigResolver.formatSessionRecheckLabel(enabled = false, minutes = 5))
         assertEquals("10 min", PauseConfigResolver.formatSessionRecheckLabel(enabled = true, minutes = 10))
     }
+
+    @Test
+    fun clampsAndFormatsReopenGraceSeconds() {
+        assertEquals(0, PauseConfigResolver.clampReopenGraceSeconds(-5))
+        assertEquals(60, PauseConfigResolver.clampReopenGraceSeconds(120))
+        assertEquals(20, PauseConfigResolver.stepReopenGraceSeconds(15, 5))
+        assertEquals(0, PauseConfigResolver.stepReopenGraceSeconds(0, -5))
+        assertEquals("Always", PauseConfigResolver.formatReopenGraceChip(0))
+        assertEquals("15s", PauseConfigResolver.formatReopenGraceChip(15))
+        assertEquals("1m", PauseConfigResolver.formatReopenGraceChip(60))
+        assertEquals("Always check", PauseConfigResolver.formatReopenGraceVerbose(0))
+        assertEquals("15 seconds", PauseConfigResolver.formatReopenGraceVerbose(15))
+        assertEquals("1 minute", PauseConfigResolver.formatReopenGraceVerbose(60))
+    }
 }
