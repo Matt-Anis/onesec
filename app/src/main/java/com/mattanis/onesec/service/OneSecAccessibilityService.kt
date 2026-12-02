@@ -43,7 +43,8 @@ class OneSecAccessibilityService : AccessibilityService() {
     @Volatile
     private var latestUnlocks: List<PhoneUnlockRecord> = emptyList()
 
-    private var deviceStateReceiverRegistered = false
+    private var systemReceiverRegistered = false
+    private var internalReceiverRegistered = false
     private var sessionTimerJob: Job? = null
     private var limitTimerJob: Job? = null
     private var notificationTickerJob: Job? = null
@@ -54,7 +55,7 @@ class OneSecAccessibilityService : AccessibilityService() {
     private var lastBlockedPackage: String? = null
     private var lastBlockedAtMs: Long = 0L
 
-    private val deviceStateReceiver = object : BroadcastReceiver() {
+    private val systemBroadcastReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             val app = OneSecApp.from(this@OneSecAccessibilityService)
             when (intent?.action) {
@@ -77,11 +78,15 @@ class OneSecAccessibilityService : AccessibilityService() {
                     }
                     refreshStatusNotification(scheduleTicker = true)
                 }
+            }
+        }
+    }
 
-                StatusNotificationController.ACTION_NOTIFICATION_DISMISSED -> {
-                    if (latestState.settings.persistentNotificationEnabled) {
-                        refreshStatusNotification(scheduleTicker = true)
-                    }
+    private val internalBroadcastReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action == StatusNotificationController.ACTION_NOTIFICATION_DISMISSED) {
+                if (latestState.settings.persistentNotificationEnabled) {
+                    refreshStatusNotification(scheduleTicker = true)
                 }
             }
         }
@@ -137,20 +142,31 @@ class OneSecAccessibilityService : AccessibilityService() {
                 refreshStatusNotification()
             }
         }
-        if (!deviceStateReceiverRegistered) {
-            val filter = IntentFilter().apply {
+        // ACTION_USER_PRESENT is broadcast by com.android.systemui (non-system UID), so Android 13+
+        // requires RECEIVER_EXPORTED for system broadcasts to be delivered.
+        if (!systemReceiverRegistered) {
+            val systemFilter = IntentFilter().apply {
                 addAction(Intent.ACTION_SCREEN_OFF)
                 addAction(Intent.ACTION_SCREEN_ON)
                 addAction(Intent.ACTION_USER_PRESENT)
-                addAction(StatusNotificationController.ACTION_NOTIFICATION_DISMISSED)
             }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                registerReceiver(deviceStateReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+                registerReceiver(systemBroadcastReceiver, systemFilter, Context.RECEIVER_EXPORTED)
             } else {
                 @Suppress("UnspecifiedRegisterReceiverFlag")
-                registerReceiver(deviceStateReceiver, filter)
+                registerReceiver(systemBroadcastReceiver, systemFilter)
             }
-            deviceStateReceiverRegistered = true
+            systemReceiverRegistered = true
+        }
+        if (!internalReceiverRegistered) {
+            val internalFilter = IntentFilter(StatusNotificationController.ACTION_NOTIFICATION_DISMISSED)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                registerReceiver(internalBroadcastReceiver, internalFilter, Context.RECEIVER_NOT_EXPORTED)
+            } else {
+                @Suppress("UnspecifiedRegisterReceiverFlag")
+                registerReceiver(internalBroadcastReceiver, internalFilter)
+            }
+            internalReceiverRegistered = true
         }
         refreshStatusNotification()
     }
@@ -224,9 +240,13 @@ class OneSecAccessibilityService : AccessibilityService() {
         val app = OneSecApp.from(this)
         flushUsageSession(app.usageTracker.stopCurrentSession())
         app.statusNotificationController.cancel()
-        if (deviceStateReceiverRegistered) {
-            runCatching { unregisterReceiver(deviceStateReceiver) }
-            deviceStateReceiverRegistered = false
+        if (systemReceiverRegistered) {
+            runCatching { unregisterReceiver(systemBroadcastReceiver) }
+            systemReceiverRegistered = false
+        }
+        if (internalReceiverRegistered) {
+            runCatching { unregisterReceiver(internalBroadcastReceiver) }
+            internalReceiverRegistered = false
         }
         serviceScope.cancel()
         super.onDestroy()
