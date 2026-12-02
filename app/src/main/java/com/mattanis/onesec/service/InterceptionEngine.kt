@@ -24,8 +24,12 @@ class InterceptionEngine(
     private val selfPackageName: String,
     private val clockMs: () -> Long = { System.currentTimeMillis() },
 ) {
-    private val approvedCooldownUntilMs = HashMap<String, Long>()
-    private var singleSessionAllowedPackage: String? = null
+    private data class ApprovedSession(
+        val recheckExpiresAtMs: Long?,
+        val leftAtMs: Long? = null,
+    )
+
+    private val approvedSessions = HashMap<String, ApprovedSession>()
     private var currentForegroundPackage: String? = null
     private var activeInterceptionPackage: String? = null
     private var activeInterceptionStartedAtMs: Long = 0L
@@ -49,12 +53,16 @@ class InterceptionEngine(
         }
 
         val now = clockMs()
-        currentForegroundPackage = pkg
 
-        // Leaving a single-session allowed app (cooldown == 0) clears the one-shot pass.
-        if (singleSessionAllowedPackage != null && singleSessionAllowedPackage != pkg) {
-            singleSessionAllowedPackage = null
+        // Mark departure timestamp when leaving an approved app so re-open grace can be measured.
+        val previousPkg = currentForegroundPackage
+        if (previousPkg != null && previousPkg != pkg) {
+            val previousSession = approvedSessions[previousPkg]
+            if (previousSession != null && previousSession.leftAtMs == null) {
+                approvedSessions[previousPkg] = previousSession.copy(leftAtMs = now)
+            }
         }
+        currentForegroundPackage = pkg
 
         // Prevent duplicate launches while an interception for this app is already showing.
         if (activeInterceptionPackage == pkg) {
@@ -66,29 +74,48 @@ class InterceptionEngine(
             activeInterceptionPackage = null
         }
 
-        // Already allowed for the current uninterrupted stay when session re-check is off.
-        if (singleSessionAllowedPackage == pkg) {
-            _activeSessionWindow.value = null
-            return InterceptionDecision.Ignore
-        }
+        // Evaluate any previously approved session for this app.
+        val session = approvedSessions[pkg]
+        if (session != null) {
+            var sessionValid = true
 
-        // Check active timed session re-check window.
-        val cooldownExpiry = approvedCooldownUntilMs[pkg]
-        if (cooldownExpiry != null) {
-            if (!state.settings.sessionRecheckEnabled) {
-                approvedCooldownUntilMs.remove(pkg)
-                singleSessionAllowedPackage = pkg
-                _activeSessionWindow.value = null
-                return InterceptionDecision.Ignore
+            // If user left this app and is now returning, check re-open grace interval.
+            if (session.leftAtMs != null) {
+                val awayMs = (now - session.leftAtMs).coerceAtLeast(0L)
+                val graceMs = PauseConfigResolver.clampReopenGraceSeconds(
+                    state.settings.reopenGraceSeconds,
+                ) * 1_000L
+                if (graceMs <= 0L || awayMs > graceMs) {
+                    approvedSessions.remove(pkg)
+                    sessionValid = false
+                }
             }
-            if (now < cooldownExpiry) {
-                _activeSessionWindow.value = ActiveSessionWindow(
-                    packageName = pkg,
-                    expiresAtMs = cooldownExpiry,
-                )
-                return InterceptionDecision.Ignore
-            } else {
-                approvedCooldownUntilMs.remove(pkg)
+
+            if (sessionValid) {
+                val recheckExpiry = session.recheckExpiresAtMs
+                if (recheckExpiry != null) {
+                    if (!state.settings.sessionRecheckEnabled) {
+                        approvedSessions[pkg] = ApprovedSession(
+                            recheckExpiresAtMs = null,
+                            leftAtMs = null,
+                        )
+                        _activeSessionWindow.value = null
+                        return InterceptionDecision.Ignore
+                    } else if (now < recheckExpiry) {
+                        approvedSessions[pkg] = session.copy(leftAtMs = null)
+                        _activeSessionWindow.value = ActiveSessionWindow(
+                            packageName = pkg,
+                            expiresAtMs = recheckExpiry,
+                        )
+                        return InterceptionDecision.Ignore
+                    } else {
+                        approvedSessions.remove(pkg)
+                    }
+                } else {
+                    approvedSessions[pkg] = session.copy(leftAtMs = null)
+                    _activeSessionWindow.value = null
+                    return InterceptionDecision.Ignore
+                }
             }
         }
 
@@ -115,9 +142,9 @@ class InterceptionEngine(
         state: OneSecState,
     ): InterceptionDecision {
         if (!state.settings.sessionRecheckEnabled) {
-            approvedCooldownUntilMs.remove(packageName)
-            if (currentForegroundPackage == packageName) {
-                singleSessionAllowedPackage = packageName
+            val existing = approvedSessions[packageName]
+            if (existing != null) {
+                approvedSessions[packageName] = existing.copy(recheckExpiresAtMs = null)
             }
             if (_activeSessionWindow.value?.packageName == packageName) {
                 _activeSessionWindow.value = null
@@ -137,12 +164,12 @@ class InterceptionEngine(
             return InterceptionDecision.Ignore
         }
 
-        val expiry = approvedCooldownUntilMs[packageName]
+        val expiry = approvedSessions[packageName]?.recheckExpiresAtMs
         if (expiry != null && now < expiry) {
             return InterceptionDecision.Ignore
         }
 
-        approvedCooldownUntilMs.remove(packageName)
+        approvedSessions.remove(packageName)
         if (_activeSessionWindow.value?.packageName == packageName) {
             _activeSessionWindow.value = null
         }
@@ -165,11 +192,10 @@ class InterceptionEngine(
             _activeSessionWindow.value = null
         }
         if (!settings.sessionRecheckEnabled) {
-            val activePkg = currentForegroundPackage
-            if (activePkg != null && approvedCooldownUntilMs.containsKey(activePkg)) {
-                singleSessionAllowedPackage = activePkg
+            for (pkg in approvedSessions.keys.toList()) {
+                val existing = approvedSessions[pkg] ?: continue
+                approvedSessions[pkg] = existing.copy(recheckExpiresAtMs = null)
             }
-            approvedCooldownUntilMs.clear()
             _activeSessionWindow.value = null
         }
     }
@@ -197,15 +223,19 @@ class InterceptionEngine(
         if (sessionRecheckEnabled) {
             val clampedCooldown = PauseConfigResolver.clampCooldownMinutes(cooldownMinutes)
             val expiresAt = now + clampedCooldown * 60_000L
-            approvedCooldownUntilMs[packageName] = expiresAt
-            singleSessionAllowedPackage = null
+            approvedSessions[packageName] = ApprovedSession(
+                recheckExpiresAtMs = expiresAt,
+                leftAtMs = null,
+            )
             _activeSessionWindow.value = ActiveSessionWindow(
                 packageName = packageName,
                 expiresAtMs = expiresAt,
             )
         } else {
-            approvedCooldownUntilMs.remove(packageName)
-            singleSessionAllowedPackage = packageName
+            approvedSessions[packageName] = ApprovedSession(
+                recheckExpiresAtMs = null,
+                leftAtMs = null,
+            )
             _activeSessionWindow.value = null
         }
     }
@@ -215,13 +245,10 @@ class InterceptionEngine(
         if (activeInterceptionPackage == packageName) {
             activeInterceptionPackage = null
         }
-        if (singleSessionAllowedPackage == packageName) {
-            singleSessionAllowedPackage = null
-        }
         if (currentForegroundPackage == packageName) {
             currentForegroundPackage = null
         }
-        approvedCooldownUntilMs.remove(packageName)
+        approvedSessions.remove(packageName)
         if (_activeSessionWindow.value?.packageName == packageName) {
             _activeSessionWindow.value = null
         }
@@ -239,21 +266,16 @@ class InterceptionEngine(
         activeInterceptionPackage = null
         _activeSessionWindow.value = null
         if (resetCooldownOnScreenOff) {
-            singleSessionAllowedPackage = null
             currentForegroundPackage = null
-            approvedCooldownUntilMs.clear()
+            approvedSessions.clear()
         }
     }
 
     @Synchronized
     fun remainingCooldownMs(packageName: String): Long {
-        val expiry = approvedCooldownUntilMs[packageName] ?: return 0L
+        val expiry = approvedSessions[packageName]?.recheckExpiresAtMs ?: return 0L
         val remaining = expiry - clockMs()
-        if (remaining <= 0L) {
-            approvedCooldownUntilMs.remove(packageName)
-            return 0L
-        }
-        return remaining
+        return remaining.coerceAtLeast(0L)
     }
 
     companion object {
