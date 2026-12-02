@@ -4,10 +4,10 @@
 
 ## Current Snapshot
 
-- **Last Updated**: 2026-12-01
-- **Last Feature Merge on `main`**: PR #27 (`feat/phone-usage-unlock-stats`)
+- **Last Updated**: 2026-12-02
+- **Last Feature Merge on `main`**: PR #30 (`feat/persistent-usage-notification`, `d06724a`)
 - **Build Health**: **GREEN** — `./gradlew testDebugUnitTest assembleDebug` passes with zero warnings (`app/build/outputs/apk/debug/app-debug.apk` freshly built)
-- **Completed Milestones**: M0–M7 + Active Re-Trigger + Room Analytics v3 (Guard + Limits + Phone Unlocks & Screen Time) + Liquid/Ink Pause Screen Customization + App-Blocking Limit Groups
+- **Completed Milestones**: M0–M7 + Active Re-Trigger + Room Analytics v3 (Guard + Limits + Phone Unlocks & Screen Time) + Liquid/Ink Pause Screen Customization + App-Blocking Limit Groups + Session Re-check Toggle & Re-open Grace Interval + Persistent Live Usage/Limit Notification
 - **Verified Toolchain**:
   - `ANDROID_HOME=/home/matt-anis/Android/Sdk` (platforms: `android-34`, `android-36`, `android-36.1`; build-tools up to `37.0.0`; licenses accepted)
   - `JAVA_HOME=/usr/lib/jvm/java-21-openjdk` (required; system default is OpenJDK 25)
@@ -48,6 +48,12 @@
   - **PR #25** (`fix/clean-wheel-picker`, `741f8a4`): Removed center strip and hairlines from `OneSecWheelDurationPicker`.
   - **PR #26** (`fix/long-press-delete-group`, `6e483fe`): Removed floating Delete button from `LimitGroupEditorScreen` and moved group deletion to a haptic long-press confirmation sheet on `LimitsScreen` (`OneSecSurface` `onLongClick`).
   - **PR #27** (`feat/phone-usage-unlock-stats`): Upgraded Room DB to v3 (`MIGRATION_2_3` adding `phone_unlocks`), tracked `ACTION_USER_PRESENT` unlocks and launcher-excluded phone screen time in `OneSecAccessibilityService`, built pure-Kotlin `PhoneUsageCalculator` + JVM unit tests, and added the `Guard | Phone` toggle in `Insights` (screen time, unlocks, avg per unlock, apps used, 24h unlock curve, daily/weekday screen-time trend, and most used apps).
+
+### Session 2 — 2026-12-02
+- **Merged PRs**:
+  - **PR #28** (`fix/session-recheck-window`, `15b5b54`): Replaced confusing `Always` (`0`) chip under Session Re-check Window with an explicit `Periodic re-check` toggle (`sessionRecheckEnabled`) + `1m`/`5m`/`10m`/`15m` chips, migrated legacy `cooldown_minutes = 0` preferences, fixed `InterceptionEngine` / `OneSecAccessibilityService` to immediately cancel active re-check timers on settings change (`onSettingsChanged`), and fixed `onScreenOff(false)` wiping single-session stays.
+  - **PR #29** (`feat/reopen-grace-interval`, `99db09c`): Added configurable **Re-open grace** interval (`reopenGraceSeconds`, default `15s`, range `0s–60s` in 5s steps where `0s = Always check again`), refactored `InterceptionEngine` around `ApprovedSession(recheckExpiresAtMs, leftAtMs)` with full JVM unit tests, and added preset chips + `− 5s` / `+ 5s` stepper in `SettingsScreen`.
+  - **PR #30** (`feat/persistent-usage-notification`, `d06724a`): Added live daily screen-time & unlock helpers in `PhoneUsageCalculator`, pure-Kotlin `StatusNotificationFormatter` + unit tests, `StatusNotificationController` (`IMPORTANCE_LOW`, silent, ongoing, auto-reposting on dismiss) with monochrome `ic_notification_onesec` vector icon, live `OneSecAccessibilityService` updates (showing today's screen time or active limited app remaining time + progress bar with screen-aware refresh cadence), `POST_NOTIFICATIONS` permission handling, and Settings/Permissions UI.
 
 ---
 

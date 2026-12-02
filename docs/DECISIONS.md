@@ -78,3 +78,23 @@ Concise log of key technical and product decisions so future sessions understand
 - **Context**: Users need firm time limits (per hour or per day) applied either combined across a named group of apps or independently per app, with immediate mid-scroll blocking and historical stats — without requiring flaky `PACKAGE_USAGE_STATS` polling delays.
 - **Decision**: Migrate Room to v2 (`MIGRATION_1_2`) with `limit_groups`, `app_usage_sessions`, and `block_events`. Track live foreground sessions directly inside `OneSecAccessibilityService` via `ForegroundUsageTracker` (flushing on app switch, screen lock, or interception), evaluate budgets with pure-Kotlin `LimitEvaluationEngine` (clamping sessions across clock-hour and midnight boundaries), and enforce hard blocks via a live coroutine timer + full-screen `BlockedActivity` (prioritized ahead of pause delays).
 - **Consequences**: Zero additional system permissions, exact second-level mid-scroll blocking, and full local block/usage analytics across Day, Week, Month, and Avg views.
+
+---
+
+## ADR-009: Orthogonal Session Re-check Window vs Re-open Grace Interval
+- **Date**: 2026-12-02
+- **Status**: Accepted
+- **Context**: Combining "periodic mid-session check-in" and "grace period after leaving an app" into one `cooldownMinutes` field with an ambiguous `Always` (`0`) chip caused confusion and made disabling mid-session re-checks unreliable.
+- **Decision**: Split into two independent controls in `PauseSettings`:
+  1. **Session re-check window** (`sessionRecheckEnabled` toggle + `1m`/`5m`/`10m`/`15m` chips, no `Always`): controls whether continuous usage inside a guarded app periodically re-triggers the pause.
+  2. **Re-open grace** (`reopenGraceSeconds`, default `15s`, range `0s–60s` in 5s steps where `0s = Always check`): controls how long after leaving an approved app you can return without triggering a new pause. Mindful exits (`onUserLeft`) never grant grace.
+- **Consequences**: Clear mental model, immediate cancellation of active re-check timers when toggled off, and smooth legacy migration from `cooldown_minutes = 0`.
+
+---
+
+## ADR-010: Always-Persistent Live Usage & Active Limit Notification
+- **Date**: 2026-12-02
+- **Status**: Accepted
+- **Context**: Users want ambient, at-a-glance awareness of today's phone screen time and immediate visibility into remaining limit time whenever they open an app governed by a Limit Group.
+- **Decision**: Drive a silent `IMPORTANCE_LOW`, ongoing notification (`StatusNotificationController`) directly from `OneSecAccessibilityService` using pure-Kotlin `StatusNotificationFormatter` and live `PhoneUsageCalculator.computeTodayScreenTimeMs`. When a limited app is in the foreground, display `<App> · <remaining> left` with a progress bar and adaptive refresh cadence (30s → 15s → 5s in the final minute), pausing the ticker completely on launcher idle and `ACTION_SCREEN_OFF`. Re-post on `deleteIntent` while enabled so it remains persistent on Android 14+.
+- **Consequences**: Zero extra foreground-service overhead, exact parity with Insights screen-time calculations, negligible battery impact, and graceful opt-in `POST_NOTIFICATIONS` permission flow on Android 13+.
