@@ -4,19 +4,26 @@ import com.mattanis.onesec.core.limits.LimitCheckResult
 import com.mattanis.onesec.core.limits.LimitEvaluationEngine
 import com.mattanis.onesec.core.model.LimitPeriod
 
+enum class ChronometerMode {
+    NONE,
+    COUNT_UP,
+    COUNT_DOWN,
+}
+
 data class StatusNotificationContent(
     val title: String,
     val text: String,
     val progressMax: Int = 0,
     val progressCurrent: Int = 0,
+    val chronometerMode: ChronometerMode = ChronometerMode.NONE,
+    val chronometerBaseEpochMs: Long = 0L,
     val nextUpdateIntervalMs: Long = 0L,
 )
 
 object StatusNotificationFormatter {
 
-    const val INTERVAL_FINAL_MINUTE_MS: Long = 5_000L
-    const val INTERVAL_LOW_REMAINING_MS: Long = 15_000L
-    const val INTERVAL_ACTIVE_APP_MS: Long = 30_000L
+    const val INTERVAL_LIMIT_PROGRESS_MS: Long = 30_000L
+    const val INTERVAL_ACTIVE_APP_MS: Long = 60_000L
     const val INTERVAL_IDLE_MS: Long = 0L
 
     fun build(
@@ -26,20 +33,21 @@ object StatusNotificationFormatter {
         activeAppLabel: String?,
         activeLimitCheck: LimitCheckResult?,
         hasLiveSession: Boolean,
+        nowMs: Long = System.currentTimeMillis(),
     ): StatusNotificationContent {
-        val screenTimeLabel = LimitEvaluationEngine.formatDurationMs(todayScreenTimeMs)
+        val safeTodayMs = todayScreenTimeMs.coerceAtLeast(0L)
+        val screenTimeLabel = LimitEvaluationEngine.formatDurationMs(safeTodayMs)
         val matchedGroup = activeLimitCheck?.matchedGroup
 
         if (activeLimitCheck != null && matchedGroup != null) {
             val appName = activeAppLabel?.takeIf { it.isNotBlank() } ?: matchedGroup.name
-            val remainingText = if (activeLimitCheck.remainingMs <= 0L) {
-                "Limit reached"
-            } else {
-                "${LimitEvaluationEngine.formatDurationMs(activeLimitCheck.remainingMs)} left"
-            }
             val periodLabel = when (matchedGroup.period) {
                 LimitPeriod.PER_HOUR -> "hourly"
                 LimitPeriod.PER_DAY -> "daily"
+            }
+            val periodTitle = when (matchedGroup.period) {
+                LimitPeriod.PER_HOUR -> "Hourly limit"
+                LimitPeriod.PER_DAY -> "Daily limit"
             }
             val usedLabel = LimitEvaluationEngine.formatDurationMs(activeLimitCheck.usedMs)
             val limitLabel = LimitEvaluationEngine.formatDurationMs(activeLimitCheck.limitMs)
@@ -51,18 +59,32 @@ object StatusNotificationFormatter {
                 .coerceIn(0L, maxSec.toLong())
                 .toInt()
 
-            val intervalMs = when {
-                activeLimitCheck.remainingMs <= 60_000L -> INTERVAL_FINAL_MINUTE_MS
-                activeLimitCheck.remainingMs <= 5 * 60_000L -> INTERVAL_LOW_REMAINING_MS
-                else -> INTERVAL_ACTIVE_APP_MS
+            if (activeLimitCheck.remainingMs <= 0L) {
+                return StatusNotificationContent(
+                    title = "$appName · Limit reached",
+                    text = "Today: $screenTimeLabel · ${matchedGroup.name} ($usedLabel / $limitLabel $periodLabel)",
+                    progressMax = maxSec,
+                    progressCurrent = maxSec,
+                    chronometerMode = ChronometerMode.NONE,
+                    chronometerBaseEpochMs = 0L,
+                    nextUpdateIntervalMs = INTERVAL_IDLE_MS,
+                )
+            }
+
+            val titleQualifier = if (appName.equals(matchedGroup.name, ignoreCase = true)) {
+                periodTitle
+            } else {
+                matchedGroup.name
             }
 
             return StatusNotificationContent(
-                title = "$appName · $remainingText",
-                text = "Today: $screenTimeLabel · ${matchedGroup.name} ($usedLabel / $limitLabel $periodLabel)",
+                title = "$appName · $titleQualifier",
+                text = "Today: $screenTimeLabel · $usedLabel / $limitLabel $periodLabel",
                 progressMax = maxSec,
                 progressCurrent = usedSec,
-                nextUpdateIntervalMs = intervalMs,
+                chronometerMode = ChronometerMode.COUNT_DOWN,
+                chronometerBaseEpochMs = nowMs + activeLimitCheck.remainingMs,
+                nextUpdateIntervalMs = INTERVAL_LIMIT_PROGRESS_MS,
             )
         }
 
@@ -73,12 +95,26 @@ object StatusNotificationFormatter {
         }
         val guardPart = if (guardingEnabled) "Guard active" else "Guard paused"
 
-        return StatusNotificationContent(
-            title = "Screen time today · $screenTimeLabel",
-            text = "$unlocksPart · $guardPart",
-            progressMax = 0,
-            progressCurrent = 0,
-            nextUpdateIntervalMs = if (hasLiveSession) INTERVAL_ACTIVE_APP_MS else INTERVAL_IDLE_MS,
-        )
+        return if (hasLiveSession) {
+            StatusNotificationContent(
+                title = "Screen time today",
+                text = "$unlocksPart · $guardPart",
+                progressMax = 0,
+                progressCurrent = 0,
+                chronometerMode = ChronometerMode.COUNT_UP,
+                chronometerBaseEpochMs = (nowMs - safeTodayMs).coerceAtLeast(0L),
+                nextUpdateIntervalMs = INTERVAL_ACTIVE_APP_MS,
+            )
+        } else {
+            StatusNotificationContent(
+                title = "Screen time today · $screenTimeLabel",
+                text = "$unlocksPart · $guardPart",
+                progressMax = 0,
+                progressCurrent = 0,
+                chronometerMode = ChronometerMode.NONE,
+                chronometerBaseEpochMs = 0L,
+                nextUpdateIntervalMs = INTERVAL_IDLE_MS,
+            )
+        }
     }
 }

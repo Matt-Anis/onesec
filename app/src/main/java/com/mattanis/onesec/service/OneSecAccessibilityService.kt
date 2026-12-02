@@ -301,6 +301,7 @@ class OneSecAccessibilityService : AccessibilityService() {
             activeAppLabel = activeAppLabel,
             activeLimitCheck = activeLimitCheck,
             hasLiveSession = activePkg != null,
+            nowMs = nowMs,
         )
 
         app.statusNotificationController.update(content)
