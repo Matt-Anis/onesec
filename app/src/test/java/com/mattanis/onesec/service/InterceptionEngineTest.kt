@@ -20,11 +20,13 @@ class InterceptionEngineTest {
 
     private fun guardedState(
         globalDelay: Int = 30,
+        sessionRecheckEnabled: Boolean = true,
         cooldownMinutes: Int = 5,
         guardingEnabled: Boolean = true,
     ): OneSecState = OneSecState(
         settings = PauseSettings(
             globalDelaySeconds = globalDelay,
+            sessionRecheckEnabled = sessionRecheckEnabled,
             cooldownMinutes = cooldownMinutes,
             guardingEnabled = guardingEnabled,
         ),
@@ -75,7 +77,7 @@ class InterceptionEngineTest {
             InterceptionDecision.Intercept("com.instagram.android", 30),
             engine.onForegroundPackageChanged("com.instagram.android", state),
         )
-        engine.onUserContinued("com.instagram.android", cooldownMinutes = 1)
+        engine.onUserContinued("com.instagram.android", state.settings)
 
         val scheduled = engine.activeSessionWindow.value
         assertNotNull(scheduled)
@@ -111,7 +113,7 @@ class InterceptionEngineTest {
             InterceptionDecision.Intercept("com.instagram.android", 30),
             engine.onForegroundPackageChanged("com.instagram.android", state),
         )
-        engine.onUserContinued("com.instagram.android", cooldownMinutes = 5)
+        engine.onUserContinued("com.instagram.android", state.settings)
         assertNotNull(engine.activeSessionWindow.value)
 
         // Leaving to launcher cancels active session timer
@@ -139,18 +141,24 @@ class InterceptionEngineTest {
     }
 
     @Test
-    fun zeroCooldownAllowsCurrentStayButReTriggersAfterLeavingApp() {
+    fun disabledSessionRecheckAllowsUninterruptedStayAndNeverReTriggers() {
         val engine = createEngine()
-        val state = guardedState(cooldownMinutes = 0)
+        val state = guardedState(sessionRecheckEnabled = false, cooldownMinutes = 5)
         val transientWithIme = InterceptionEngine.DEFAULT_TRANSIENT_PACKAGES + "com.google.android.inputmethod.latin"
 
         assertEquals(
             InterceptionDecision.Intercept("com.google.android.youtube", 15),
             engine.onForegroundPackageChanged("com.google.android.youtube", state, transientWithIme),
         )
-        engine.onUserContinued("com.google.android.youtube", cooldownMinutes = 0)
+        engine.onUserContinued("com.google.android.youtube", state.settings)
         assertNull(engine.activeSessionWindow.value)
 
+        // Even after a long time inside the app, no timer fires and window events are ignored
+        nowMs += 30 * 60_000L
+        assertEquals(
+            InterceptionDecision.Ignore,
+            engine.onSessionWindowExpired("com.google.android.youtube", state),
+        )
         assertEquals(
             InterceptionDecision.Ignore,
             engine.onForegroundPackageChanged("com.google.android.youtube", state, transientWithIme),
@@ -160,7 +168,7 @@ class InterceptionEngineTest {
             engine.onForegroundPackageChanged("com.google.android.inputmethod.latin", state, transientWithIme),
         )
 
-        // Going Home ends the single session; reopening YouTube intercepts immediately
+        // Going Home ends the current stay; reopening YouTube intercepts again
         assertEquals(
             InterceptionDecision.Ignore,
             engine.onForegroundPackageChanged("com.android.launcher", state, transientWithIme),
@@ -168,6 +176,53 @@ class InterceptionEngineTest {
         assertEquals(
             InterceptionDecision.Intercept("com.google.android.youtube", 15),
             engine.onForegroundPackageChanged("com.google.android.youtube", state, transientWithIme),
+        )
+    }
+
+    @Test
+    fun disablingSessionRecheckMidSessionCancelsTimerAndPreventsReTrigger() {
+        val engine = createEngine()
+        val enabledState = guardedState(sessionRecheckEnabled = true, cooldownMinutes = 1)
+        val disabledState = guardedState(sessionRecheckEnabled = false, cooldownMinutes = 1)
+
+        assertEquals(
+            InterceptionDecision.Intercept("com.instagram.android", 30),
+            engine.onForegroundPackageChanged("com.instagram.android", enabledState),
+        )
+        engine.onUserContinued("com.instagram.android", enabledState.settings)
+        assertNotNull(engine.activeSessionWindow.value)
+
+        // User disables session re-check in Settings
+        engine.onSettingsChanged(disabledState.settings)
+        assertNull(engine.activeSessionWindow.value)
+
+        // Even after the old 1m deadline elapses, staying in Instagram does NOT re-trigger
+        nowMs += 5 * 60_000L
+        assertEquals(
+            InterceptionDecision.Ignore,
+            engine.onSessionWindowExpired("com.instagram.android", disabledState),
+        )
+        assertEquals(
+            InterceptionDecision.Ignore,
+            engine.onForegroundPackageChanged("com.instagram.android", disabledState),
+        )
+    }
+
+    @Test
+    fun screenOffWithoutResetPreservesSessionWhenRecheckDisabled() {
+        val engine = createEngine()
+        val state = guardedState(sessionRecheckEnabled = false)
+
+        assertEquals(
+            InterceptionDecision.Intercept("com.instagram.android", 30),
+            engine.onForegroundPackageChanged("com.instagram.android", state),
+        )
+        engine.onUserContinued("com.instagram.android", state.settings)
+
+        engine.onScreenOff(resetCooldownOnScreenOff = false)
+        assertEquals(
+            InterceptionDecision.Ignore,
+            engine.onForegroundPackageChanged("com.instagram.android", state),
         )
     }
 
@@ -186,7 +241,7 @@ class InterceptionEngineTest {
             InterceptionDecision.Intercept("com.instagram.android", 30),
             engine.onForegroundPackageChanged("com.instagram.android", state),
         )
-        engine.onUserContinued("com.instagram.android", cooldownMinutes = 5)
+        engine.onUserContinued("com.instagram.android", state.settings)
 
         engine.onScreenOff(resetCooldownOnScreenOff = true)
         assertNull(engine.activeSessionWindow.value)

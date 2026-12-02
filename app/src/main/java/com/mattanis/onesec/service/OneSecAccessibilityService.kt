@@ -73,6 +73,7 @@ class OneSecAccessibilityService : AccessibilityService() {
         serviceScope.launch {
             app.repository.state.collectLatest { state ->
                 latestState = state
+                app.interceptionEngine.onSettingsChanged(state.settings)
             }
         }
         serviceScope.launch {

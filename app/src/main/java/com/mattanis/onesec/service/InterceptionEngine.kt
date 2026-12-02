@@ -2,6 +2,7 @@ package com.mattanis.onesec.service
 
 import com.mattanis.onesec.core.model.OneSecState
 import com.mattanis.onesec.core.model.PauseConfigResolver
+import com.mattanis.onesec.core.model.PauseSettings
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -65,14 +66,21 @@ class InterceptionEngine(
             activeInterceptionPackage = null
         }
 
-        // Already allowed for the current uninterrupted stay when cooldown == 0.
+        // Already allowed for the current uninterrupted stay when session re-check is off.
         if (singleSessionAllowedPackage == pkg) {
+            _activeSessionWindow.value = null
             return InterceptionDecision.Ignore
         }
 
-        // Check active timed grace/session window.
+        // Check active timed session re-check window.
         val cooldownExpiry = approvedCooldownUntilMs[pkg]
         if (cooldownExpiry != null) {
+            if (!state.settings.sessionRecheckEnabled) {
+                approvedCooldownUntilMs.remove(pkg)
+                singleSessionAllowedPackage = pkg
+                _activeSessionWindow.value = null
+                return InterceptionDecision.Ignore
+            }
             if (now < cooldownExpiry) {
                 _activeSessionWindow.value = ActiveSessionWindow(
                     packageName = pkg,
@@ -106,6 +114,17 @@ class InterceptionEngine(
         packageName: String,
         state: OneSecState,
     ): InterceptionDecision {
+        if (!state.settings.sessionRecheckEnabled) {
+            approvedCooldownUntilMs.remove(packageName)
+            if (currentForegroundPackage == packageName) {
+                singleSessionAllowedPackage = packageName
+            }
+            if (_activeSessionWindow.value?.packageName == packageName) {
+                _activeSessionWindow.value = null
+            }
+            return InterceptionDecision.Ignore
+        }
+
         val now = clockMs()
         if (currentForegroundPackage != packageName) {
             if (_activeSessionWindow.value?.packageName == packageName) {
@@ -140,14 +159,43 @@ class InterceptionEngine(
     }
 
     @Synchronized
-    fun onUserContinued(packageName: String, cooldownMinutes: Int) {
+    fun onSettingsChanged(settings: PauseSettings) {
+        if (!settings.guardingEnabled) {
+            activeInterceptionPackage = null
+            _activeSessionWindow.value = null
+        }
+        if (!settings.sessionRecheckEnabled) {
+            val activePkg = currentForegroundPackage
+            if (activePkg != null && approvedCooldownUntilMs.containsKey(activePkg)) {
+                singleSessionAllowedPackage = activePkg
+            }
+            approvedCooldownUntilMs.clear()
+            _activeSessionWindow.value = null
+        }
+    }
+
+    @Synchronized
+    fun onUserContinued(packageName: String, settings: PauseSettings) {
+        onUserContinued(
+            packageName = packageName,
+            sessionRecheckEnabled = settings.sessionRecheckEnabled,
+            cooldownMinutes = settings.cooldownMinutes,
+        )
+    }
+
+    @Synchronized
+    fun onUserContinued(
+        packageName: String,
+        sessionRecheckEnabled: Boolean,
+        cooldownMinutes: Int,
+    ) {
         val now = clockMs()
         if (activeInterceptionPackage == packageName) {
             activeInterceptionPackage = null
         }
         currentForegroundPackage = packageName
-        val clampedCooldown = PauseConfigResolver.clampCooldownMinutes(cooldownMinutes)
-        if (clampedCooldown > 0) {
+        if (sessionRecheckEnabled) {
+            val clampedCooldown = PauseConfigResolver.clampCooldownMinutes(cooldownMinutes)
             val expiresAt = now + clampedCooldown * 60_000L
             approvedCooldownUntilMs[packageName] = expiresAt
             singleSessionAllowedPackage = null
@@ -189,10 +237,10 @@ class InterceptionEngine(
     @Synchronized
     fun onScreenOff(resetCooldownOnScreenOff: Boolean) {
         activeInterceptionPackage = null
-        singleSessionAllowedPackage = null
-        currentForegroundPackage = null
         _activeSessionWindow.value = null
         if (resetCooldownOnScreenOff) {
+            singleSessionAllowedPackage = null
+            currentForegroundPackage = null
             approvedCooldownUntilMs.clear()
         }
     }

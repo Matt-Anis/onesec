@@ -66,8 +66,10 @@ class PauseConfigResolverTest {
 
     @Test
     fun formatsCooldownLabelsCleanly() {
-        assertEquals("Always pause", PauseConfigResolver.formatCooldownLabel(0))
+        assertEquals(1, PauseConfigResolver.clampCooldownMinutes(0))
         assertEquals("1 min", PauseConfigResolver.formatCooldownLabel(1))
         assertEquals("5 min", PauseConfigResolver.formatCooldownLabel(5))
+        assertEquals("Off", PauseConfigResolver.formatSessionRecheckLabel(enabled = false, minutes = 5))
+        assertEquals("10 min", PauseConfigResolver.formatSessionRecheckLabel(enabled = true, minutes = 10))
     }
 }

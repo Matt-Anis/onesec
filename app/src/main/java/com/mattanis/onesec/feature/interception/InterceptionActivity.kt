@@ -92,7 +92,7 @@ class InterceptionActivity : ComponentActivity() {
                     attemptSummary = attemptSummary,
                     sessionKey = sessionNonce,
                     onLeave = { handleLeave() },
-                    onContinue = { handleContinue(state.settings.cooldownMinutes) },
+                    onContinue = { handleContinue(state.settings) },
                 )
             }
         }
@@ -152,7 +152,7 @@ class InterceptionActivity : ComponentActivity() {
         finish()
     }
 
-    private fun handleContinue(cooldownMinutes: Int) {
+    private fun handleContinue(settings: PauseSettings) {
         if (handledByUserAction) return
         handledByUserAction = true
         if (isPreview) {
@@ -161,7 +161,7 @@ class InterceptionActivity : ComponentActivity() {
         }
         val app = OneSecApp.from(this)
         val eventId = currentEventId
-        app.interceptionEngine.onUserContinued(targetPackage, cooldownMinutes)
+        app.interceptionEngine.onUserContinued(targetPackage, settings)
         app.usageTracker.onAppEntered(targetPackage)
         app.appScope.launch {
             app.analyticsRepository.updateOutcome(eventId, InterceptionOutcome.CONTINUED)
