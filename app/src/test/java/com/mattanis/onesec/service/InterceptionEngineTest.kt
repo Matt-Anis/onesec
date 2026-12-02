@@ -22,12 +22,14 @@ class InterceptionEngineTest {
         globalDelay: Int = 30,
         sessionRecheckEnabled: Boolean = true,
         cooldownMinutes: Int = 5,
+        reopenGraceSeconds: Int = PauseSettings.DEFAULT_REOPEN_GRACE_SECONDS,
         guardingEnabled: Boolean = true,
     ): OneSecState = OneSecState(
         settings = PauseSettings(
             globalDelaySeconds = globalDelay,
             sessionRecheckEnabled = sessionRecheckEnabled,
             cooldownMinutes = cooldownMinutes,
+            reopenGraceSeconds = reopenGraceSeconds,
             guardingEnabled = guardingEnabled,
         ),
         guardedApps = mapOf(
@@ -95,7 +97,7 @@ class InterceptionEngineTest {
             engine.onForegroundPackageChanged("com.instagram.android", state),
         )
 
-        // At expiry, even if the user never left Instagram, timer re-triggers pause!
+        // At expiry, even if the user never left Instagram, timer re-triggers pause
         nowMs += 30_000L
         assertEquals(
             InterceptionDecision.Intercept("com.instagram.android", 30),
@@ -105,9 +107,9 @@ class InterceptionEngineTest {
     }
 
     @Test
-    fun cancelsActiveTimerOnAppSwitchAndReArmsOnReturnBeforeExpiry() {
+    fun cancelsActiveTimerOnAppSwitchAndReArmsOnReturnWithinReopenGrace() {
         val engine = createEngine()
-        val state = guardedState(cooldownMinutes = 5)
+        val state = guardedState(cooldownMinutes = 5, reopenGraceSeconds = 15)
 
         assertEquals(
             InterceptionDecision.Intercept("com.instagram.android", 30),
@@ -124,16 +126,16 @@ class InterceptionEngineTest {
         )
         assertNull(engine.activeSessionWindow.value)
 
-        // Returning before 5 minutes re-arms the remaining timer without intercepting
-        nowMs += 60_000L
+        // Returning within 15s re-open grace skips pause and re-arms remaining 5m session timer
+        nowMs += 5_000L
         assertEquals(
             InterceptionDecision.Ignore,
             engine.onForegroundPackageChanged("com.instagram.android", state),
         )
         assertNotNull(engine.activeSessionWindow.value)
 
-        // Once 5 minutes elapse while back in Instagram, it re-triggers
-        nowMs += 3 * 60_000L
+        // Once the original 5m window elapses while back in Instagram, it re-triggers
+        nowMs += 235_000L
         assertEquals(
             InterceptionDecision.Intercept("com.instagram.android", 30),
             engine.onSessionWindowExpired("com.instagram.android", state),
@@ -141,9 +143,98 @@ class InterceptionEngineTest {
     }
 
     @Test
-    fun disabledSessionRecheckAllowsUninterruptedStayAndNeverReTriggers() {
+    fun reTriggersOnReturnAfterReopenGraceExpiresEvenWithSessionRecheckOffOrUnexpired() {
         val engine = createEngine()
-        val state = guardedState(sessionRecheckEnabled = false, cooldownMinutes = 5)
+        val state = guardedState(
+            sessionRecheckEnabled = true,
+            cooldownMinutes = 5,
+            reopenGraceSeconds = 15,
+        )
+
+        assertEquals(
+            InterceptionDecision.Intercept("com.instagram.android", 30),
+            engine.onForegroundPackageChanged("com.instagram.android", state),
+        )
+        engine.onUserContinued("com.instagram.android", state.settings)
+
+        // Leave to Home
+        nowMs += 30_000L
+        assertEquals(
+            InterceptionDecision.Ignore,
+            engine.onForegroundPackageChanged("com.android.launcher", state),
+        )
+
+        // Wait 16 seconds (> 15s grace) -> re-opening triggers pause again
+        nowMs += 16_000L
+        assertEquals(
+            InterceptionDecision.Intercept("com.instagram.android", 30),
+            engine.onForegroundPackageChanged("com.instagram.android", state),
+        )
+    }
+
+    @Test
+    fun zeroReopenGraceAlwaysReTriggersAfterLeavingApp() {
+        val engine = createEngine()
+        val state = guardedState(
+            sessionRecheckEnabled = false,
+            reopenGraceSeconds = 0,
+        )
+
+        assertEquals(
+            InterceptionDecision.Intercept("com.instagram.android", 30),
+            engine.onForegroundPackageChanged("com.instagram.android", state),
+        )
+        engine.onUserContinued("com.instagram.android", state.settings)
+
+        // Leave to launcher for just 1 second -> always checks again
+        nowMs += 5_000L
+        assertEquals(
+            InterceptionDecision.Ignore,
+            engine.onForegroundPackageChanged("com.android.launcher", state),
+        )
+        nowMs += 1_000L
+        assertEquals(
+            InterceptionDecision.Intercept("com.instagram.android", 30),
+            engine.onForegroundPackageChanged("com.instagram.android", state),
+        )
+    }
+
+    @Test
+    fun reopenGraceDoesNotBypassExpiredSessionRecheckWindow() {
+        val engine = createEngine()
+        val state = guardedState(
+            sessionRecheckEnabled = true,
+            cooldownMinutes = 1,
+            reopenGraceSeconds = 30,
+        )
+
+        assertEquals(
+            InterceptionDecision.Intercept("com.instagram.android", 30),
+            engine.onForegroundPackageChanged("com.instagram.android", state),
+        )
+        engine.onUserContinued("com.instagram.android", state.settings)
+
+        // Leave at 55s, come back 10s later (within 30s grace, but past 60s session window)
+        nowMs += 55_000L
+        assertEquals(
+            InterceptionDecision.Ignore,
+            engine.onForegroundPackageChanged("com.android.launcher", state),
+        )
+        nowMs += 10_000L
+        assertEquals(
+            InterceptionDecision.Intercept("com.instagram.android", 30),
+            engine.onForegroundPackageChanged("com.instagram.android", state),
+        )
+    }
+
+    @Test
+    fun disabledSessionRecheckAllowsUninterruptedStayAndHonorsReopenGrace() {
+        val engine = createEngine()
+        val state = guardedState(
+            sessionRecheckEnabled = false,
+            cooldownMinutes = 5,
+            reopenGraceSeconds = 15,
+        )
         val transientWithIme = InterceptionEngine.DEFAULT_TRANSIENT_PACKAGES + "com.google.android.inputmethod.latin"
 
         assertEquals(
@@ -153,7 +244,7 @@ class InterceptionEngineTest {
         engine.onUserContinued("com.google.android.youtube", state.settings)
         assertNull(engine.activeSessionWindow.value)
 
-        // Even after a long time inside the app, no timer fires and window events are ignored
+        // Staying inside the app never re-triggers
         nowMs += 30 * 60_000L
         assertEquals(
             InterceptionDecision.Ignore,
@@ -168,11 +259,23 @@ class InterceptionEngineTest {
             engine.onForegroundPackageChanged("com.google.android.inputmethod.latin", state, transientWithIme),
         )
 
-        // Going Home ends the current stay; reopening YouTube intercepts again
+        // Leaving and returning within 15s grace skips the pause
         assertEquals(
             InterceptionDecision.Ignore,
             engine.onForegroundPackageChanged("com.android.launcher", state, transientWithIme),
         )
+        nowMs += 10_000L
+        assertEquals(
+            InterceptionDecision.Ignore,
+            engine.onForegroundPackageChanged("com.google.android.youtube", state, transientWithIme),
+        )
+
+        // Leaving for more than 15s triggers pause on re-open
+        assertEquals(
+            InterceptionDecision.Ignore,
+            engine.onForegroundPackageChanged("com.android.launcher", state, transientWithIme),
+        )
+        nowMs += 20_000L
         assertEquals(
             InterceptionDecision.Intercept("com.google.android.youtube", 15),
             engine.onForegroundPackageChanged("com.google.android.youtube", state, transientWithIme),
@@ -227,9 +330,9 @@ class InterceptionEngineTest {
     }
 
     @Test
-    fun userLeaveDoesNotGrantCooldownAndScreenOffResetsCooldowns() {
+    fun userLeaveDoesNotGrantReopenGraceAndScreenOffResetsSessions() {
         val engine = createEngine()
-        val state = guardedState(cooldownMinutes = 5)
+        val state = guardedState(cooldownMinutes = 5, reopenGraceSeconds = 30)
 
         assertEquals(
             InterceptionDecision.Intercept("com.instagram.android", 30),
@@ -237,6 +340,8 @@ class InterceptionEngineTest {
         )
         engine.onUserLeft("com.instagram.android")
 
+        // Returning just 2 seconds after mindful exit STILL intercepts (no grace granted)
+        nowMs += 2_000L
         assertEquals(
             InterceptionDecision.Intercept("com.instagram.android", 30),
             engine.onForegroundPackageChanged("com.instagram.android", state),

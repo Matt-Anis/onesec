@@ -22,6 +22,7 @@ data class PauseSettings(
     val globalDelaySeconds: Int = DEFAULT_GLOBAL_DELAY_SECONDS,
     val sessionRecheckEnabled: Boolean = true,
     val cooldownMinutes: Int = DEFAULT_COOLDOWN_MINUTES,
+    val reopenGraceSeconds: Int = DEFAULT_REOPEN_GRACE_SECONDS,
     val resetCooldownOnScreenOff: Boolean = true,
     val guardingEnabled: Boolean = true,
     val animationStyle: PauseAnimationStyle = PauseAnimationStyle.LIQUID,
@@ -34,6 +35,12 @@ data class PauseSettings(
         const val MIN_COOLDOWN_MINUTES: Int = 1
         const val MAX_COOLDOWN_MINUTES: Int = 60
         val CooldownPresetsMinutes: List<Int> = listOf(1, 5, 10, 15)
+
+        const val DEFAULT_REOPEN_GRACE_SECONDS: Int = 15
+        const val MIN_REOPEN_GRACE_SECONDS: Int = 0
+        const val MAX_REOPEN_GRACE_SECONDS: Int = 60
+        const val REOPEN_GRACE_STEP_SECONDS: Int = 5
+        val ReopenGracePresetsSeconds: List<Int> = listOf(0, 15, 30, 60)
     }
 }
 
@@ -65,6 +72,12 @@ object PauseConfigResolver {
     fun clampCooldownMinutes(minutes: Int): Int =
         minutes.coerceIn(PauseSettings.MIN_COOLDOWN_MINUTES, PauseSettings.MAX_COOLDOWN_MINUTES)
 
+    fun clampReopenGraceSeconds(seconds: Int): Int =
+        seconds.coerceIn(PauseSettings.MIN_REOPEN_GRACE_SECONDS, PauseSettings.MAX_REOPEN_GRACE_SECONDS)
+
+    fun stepReopenGraceSeconds(currentSeconds: Int, deltaSeconds: Int): Int =
+        clampReopenGraceSeconds(currentSeconds + deltaSeconds)
+
     fun resolveEffectiveDelaySeconds(
         config: GuardedAppConfig,
         settings: PauseSettings,
@@ -93,4 +106,16 @@ object PauseConfigResolver {
 
     fun formatSessionRecheckLabel(enabled: Boolean, minutes: Int): String =
         if (!enabled) "Off" else formatCooldownLabel(minutes)
+
+    fun formatReopenGraceChip(seconds: Int): String = when (val clamped = clampReopenGraceSeconds(seconds)) {
+        0 -> "Always"
+        60 -> "1m"
+        else -> "${clamped}s"
+    }
+
+    fun formatReopenGraceVerbose(seconds: Int): String = when (val clamped = clampReopenGraceSeconds(seconds)) {
+        0 -> "Always check"
+        60 -> "1 minute"
+        else -> "$clamped seconds"
+    }
 }

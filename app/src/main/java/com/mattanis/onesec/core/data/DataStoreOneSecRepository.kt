@@ -34,6 +34,9 @@ class DataStoreOneSecRepository(
             ),
             sessionRecheckEnabled = sessionRecheckEnabled,
             cooldownMinutes = cooldownMinutes,
+            reopenGraceSeconds = PauseConfigResolver.clampReopenGraceSeconds(
+                prefs[KEY_REOPEN_GRACE_SECONDS] ?: PauseSettings.DEFAULT_REOPEN_GRACE_SECONDS,
+            ),
             resetCooldownOnScreenOff = prefs[KEY_RESET_COOLDOWN_SCREEN_OFF] ?: true,
             guardingEnabled = prefs[KEY_GUARDING_ENABLED] ?: true,
             animationStyle = PauseAnimationStyle.fromRaw(prefs[KEY_PAUSE_ANIMATION_STYLE]),
@@ -73,6 +76,12 @@ class DataStoreOneSecRepository(
     override suspend fun setCooldownMinutes(minutes: Int) {
         dataStore.edit { prefs ->
             prefs[KEY_COOLDOWN_MINUTES] = PauseConfigResolver.clampCooldownMinutes(minutes)
+        }
+    }
+
+    override suspend fun setReopenGraceSeconds(seconds: Int) {
+        dataStore.edit { prefs ->
+            prefs[KEY_REOPEN_GRACE_SECONDS] = PauseConfigResolver.clampReopenGraceSeconds(seconds)
         }
     }
 
@@ -162,6 +171,7 @@ class DataStoreOneSecRepository(
         val KEY_GLOBAL_DELAY_SECONDS = intPreferencesKey("global_delay_seconds")
         val KEY_SESSION_RECHECK_ENABLED = booleanPreferencesKey("session_recheck_enabled")
         val KEY_COOLDOWN_MINUTES = intPreferencesKey("cooldown_minutes")
+        val KEY_REOPEN_GRACE_SECONDS = intPreferencesKey("reopen_grace_seconds")
         val KEY_RESET_COOLDOWN_SCREEN_OFF = booleanPreferencesKey("reset_cooldown_screen_off")
         val KEY_PAUSE_ANIMATION_STYLE = stringPreferencesKey("pause_animation_style")
         val KEY_SHOW_ATTEMPTS_ON_PAUSE = booleanPreferencesKey("show_attempts_on_pause")

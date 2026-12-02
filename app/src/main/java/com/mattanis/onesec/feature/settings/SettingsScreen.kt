@@ -34,6 +34,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
@@ -49,6 +50,7 @@ import com.mattanis.onesec.core.designsystem.theme.OneSecMotion
 import com.mattanis.onesec.core.designsystem.theme.OneSecTheme
 import com.mattanis.onesec.core.model.OneSecState
 import com.mattanis.onesec.core.model.PauseAnimationStyle
+import com.mattanis.onesec.core.model.PauseConfigResolver
 import com.mattanis.onesec.core.model.PauseSettings
 import com.mattanis.onesec.service.PermissionStatus
 
@@ -61,6 +63,7 @@ fun SettingsScreen(
     onGlobalDelayChange: (Int) -> Unit,
     onSessionRecheckEnabledChange: (Boolean) -> Unit,
     onCooldownMinutesChange: (Int) -> Unit,
+    onReopenGraceSecondsChange: (Int) -> Unit,
     onResetOnScreenOffChange: (Boolean) -> Unit,
     onOpenPauseScreenSettings: () -> Unit,
     onOpenPermissions: () -> Unit,
@@ -222,7 +225,22 @@ fun SettingsScreen(
                 }
             }
 
-            // 4. Pause screen & system
+            // 4. Re-open grace interval
+            Column(verticalArrangement = Arrangement.spacedBy(spacing.sm)) {
+                OneSecText(
+                    text = "RE-OPEN GRACE",
+                    style = typography.label,
+                    color = colors.inkTertiary,
+                )
+                OneSecSurface {
+                    ReopenGraceSelector(
+                        seconds = state.settings.reopenGraceSeconds,
+                        onSecondsChange = onReopenGraceSecondsChange,
+                    )
+                }
+            }
+
+            // 5. Pause screen & system
             Column(verticalArrangement = Arrangement.spacedBy(spacing.sm)) {
                 OneSecText(
                     text = "APPEARANCE & SYSTEM",
@@ -384,5 +402,145 @@ private fun CooldownChipsRow(
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun ReopenGraceSelector(
+    seconds: Int,
+    onSecondsChange: (Int) -> Unit,
+) {
+    val colors = OneSecTheme.colors
+    val spacing = OneSecTheme.spacing
+    val typography = OneSecTheme.typography
+    val clamped = PauseConfigResolver.clampReopenGraceSeconds(seconds)
+
+    Column(verticalArrangement = Arrangement.spacedBy(spacing.md)) {
+        OneSecText(
+            text = if (clamped == 0) {
+                "Always pause again whenever you leave and reopen a guarded app."
+            } else {
+                "Skip the pause if you return to a guarded app within ${PauseConfigResolver.formatReopenGraceVerbose(clamped)}."
+            },
+            style = typography.caption,
+            color = colors.inkSecondary,
+        )
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(spacing.xs),
+        ) {
+            PauseSettings.ReopenGracePresetsSeconds.forEach { preset ->
+                val selected = clamped == preset
+                val shape = RoundedCornerShape(spacing.radiusSm)
+                val background by animateColorAsState(
+                    targetValue = if (selected) colors.accentSubtle else colors.canvas,
+                    animationSpec = tween(OneSecMotion.DurationShortMs, easing = OneSecMotion.EasingMeasured),
+                    label = "settings_reopen_grace_bg",
+                )
+                val border by animateColorAsState(
+                    targetValue = if (selected) colors.accent else colors.hairline,
+                    animationSpec = tween(OneSecMotion.DurationShortMs, easing = OneSecMotion.EasingMeasured),
+                    label = "settings_reopen_grace_border",
+                )
+                val labelColor by animateColorAsState(
+                    targetValue = if (selected) colors.accent else colors.inkSecondary,
+                    animationSpec = tween(OneSecMotion.DurationShortMs, easing = OneSecMotion.EasingMeasured),
+                    label = "settings_reopen_grace_text",
+                )
+
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .defaultMinSize(minHeight = 38.dp)
+                        .clip(shape)
+                        .background(background, shape)
+                        .border(spacing.borderWidth, border, shape)
+                        .clickable(
+                            role = Role.RadioButton,
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClick = { onSecondsChange(preset) },
+                        )
+                        .padding(vertical = 9.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    OneSecText(
+                        text = PauseConfigResolver.formatReopenGraceChip(preset),
+                        style = typography.caption,
+                        color = labelColor,
+                    )
+                }
+            }
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            GraceStepperButton(
+                symbol = "− 5s",
+                enabled = clamped > PauseSettings.MIN_REOPEN_GRACE_SECONDS,
+                onClick = {
+                    onSecondsChange(
+                        PauseConfigResolver.stepReopenGraceSeconds(
+                            clamped,
+                            -PauseSettings.REOPEN_GRACE_STEP_SECONDS,
+                        ),
+                    )
+                },
+            )
+            OneSecText(
+                text = PauseConfigResolver.formatReopenGraceVerbose(clamped),
+                style = typography.bodyMedium,
+                color = colors.inkPrimary,
+            )
+            GraceStepperButton(
+                symbol = "+ 5s",
+                enabled = clamped < PauseSettings.MAX_REOPEN_GRACE_SECONDS,
+                onClick = {
+                    onSecondsChange(
+                        PauseConfigResolver.stepReopenGraceSeconds(
+                            clamped,
+                            PauseSettings.REOPEN_GRACE_STEP_SECONDS,
+                        ),
+                    )
+                },
+            )
+        }
+    }
+}
+
+@Composable
+private fun GraceStepperButton(
+    symbol: String,
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
+    val colors = OneSecTheme.colors
+    val shape = RoundedCornerShape(OneSecTheme.spacing.radiusSm)
+
+    Box(
+        modifier = Modifier
+            .alpha(if (enabled) 1f else 0.35f)
+            .clip(shape)
+            .background(colors.surfaceElevated, shape)
+            .border(OneSecTheme.spacing.borderWidth, colors.hairline, shape)
+            .clickable(
+                enabled = enabled,
+                role = Role.Button,
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onClick,
+            )
+            .padding(horizontal = 14.dp, vertical = 8.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        OneSecText(
+            text = symbol,
+            style = OneSecTheme.typography.caption,
+            color = colors.inkPrimary,
+        )
     }
 }
