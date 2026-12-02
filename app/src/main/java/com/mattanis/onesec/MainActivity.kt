@@ -312,6 +312,9 @@ class MainActivity : ComponentActivity() {
                                                 onCooldownMinutesChange = { minutes ->
                                                     scope.launch { app.repository.setCooldownMinutes(minutes) }
                                                 },
+                                                onReopenGraceSecondsChange = { seconds ->
+                                                    scope.launch { app.repository.setReopenGraceSeconds(seconds) }
+                                                },
                                                 onResetOnScreenOffChange = { reset ->
                                                     scope.launch {
                                                         app.repository.setResetCooldownOnScreenOff(reset)
