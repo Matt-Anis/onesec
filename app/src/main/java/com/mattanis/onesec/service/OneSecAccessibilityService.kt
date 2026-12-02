@@ -10,12 +10,14 @@ import android.os.PowerManager
 import android.view.accessibility.AccessibilityEvent
 import android.view.inputmethod.InputMethodManager
 import com.mattanis.onesec.OneSecApp
+import com.mattanis.onesec.core.analytics.PhoneUsageCalculator
 import com.mattanis.onesec.core.data.AndroidInstalledAppsProvider
 import com.mattanis.onesec.core.limits.LimitCheckResult
 import com.mattanis.onesec.core.limits.LimitEvaluationEngine
 import com.mattanis.onesec.core.model.AppUsageSessionRecord
 import com.mattanis.onesec.core.model.LimitGroup
 import com.mattanis.onesec.core.model.OneSecState
+import com.mattanis.onesec.core.model.PhoneUnlockRecord
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -38,10 +40,16 @@ class OneSecAccessibilityService : AccessibilityService() {
     @Volatile
     private var latestSessions: List<AppUsageSessionRecord> = emptyList()
 
+    @Volatile
+    private var latestUnlocks: List<PhoneUnlockRecord> = emptyList()
+
     private var deviceStateReceiverRegistered = false
     private var sessionTimerJob: Job? = null
     private var limitTimerJob: Job? = null
+    private var notificationTickerJob: Job? = null
     private var launcherPackages: Set<String> = emptySet()
+    private val appLabelCache = HashMap<String, String>()
+    private val loadingLabels = HashSet<String>()
 
     private var lastBlockedPackage: String? = null
     private var lastBlockedAtMs: Long = 0L
@@ -53,13 +61,26 @@ class OneSecAccessibilityService : AccessibilityService() {
                 Intent.ACTION_SCREEN_OFF -> {
                     sessionTimerJob?.cancel()
                     limitTimerJob?.cancel()
+                    notificationTickerJob?.cancel()
                     flushUsageSession(app.usageTracker.stopCurrentSession())
                     app.interceptionEngine.onScreenOff(latestState.settings.resetCooldownOnScreenOff)
+                    refreshStatusNotification(scheduleTicker = false)
+                }
+
+                Intent.ACTION_SCREEN_ON -> {
+                    refreshStatusNotification(scheduleTicker = true)
                 }
 
                 Intent.ACTION_USER_PRESENT -> {
                     app.appScope.launch {
                         app.limitRepository.recordPhoneUnlock()
+                    }
+                    refreshStatusNotification(scheduleTicker = true)
+                }
+
+                StatusNotificationController.ACTION_NOTIFICATION_DISMISSED -> {
+                    if (latestState.settings.persistentNotificationEnabled) {
+                        refreshStatusNotification(scheduleTicker = true)
                     }
                 }
             }
@@ -74,17 +95,31 @@ class OneSecAccessibilityService : AccessibilityService() {
             app.repository.state.collectLatest { state ->
                 latestState = state
                 app.interceptionEngine.onSettingsChanged(state.settings)
+                refreshStatusNotification()
             }
         }
         serviceScope.launch {
             app.limitRepository.observeGroups().collectLatest { groups ->
                 latestGroups = groups
                 rearmLimitTimerForCurrentApp()
+                refreshStatusNotification()
             }
         }
         serviceScope.launch {
             app.limitRepository.observeUsageSessions().collectLatest { sessions ->
                 latestSessions = sessions
+                refreshStatusNotification()
+            }
+        }
+        serviceScope.launch {
+            app.limitRepository.observePhoneUnlocks().collectLatest { unlocks ->
+                latestUnlocks = unlocks
+                refreshStatusNotification()
+            }
+        }
+        serviceScope.launch {
+            app.notificationRefreshTrigger.collectLatest {
+                refreshStatusNotification()
             }
         }
         serviceScope.launch {
@@ -99,12 +134,15 @@ class OneSecAccessibilityService : AccessibilityService() {
                 } else {
                     rearmLimitTimerForCurrentApp()
                 }
+                refreshStatusNotification()
             }
         }
         if (!deviceStateReceiverRegistered) {
             val filter = IntentFilter().apply {
                 addAction(Intent.ACTION_SCREEN_OFF)
+                addAction(Intent.ACTION_SCREEN_ON)
                 addAction(Intent.ACTION_USER_PRESENT)
+                addAction(StatusNotificationController.ACTION_NOTIFICATION_DISMISSED)
             }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 registerReceiver(deviceStateReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
@@ -114,6 +152,7 @@ class OneSecAccessibilityService : AccessibilityService() {
             }
             deviceStateReceiverRegistered = true
         }
+        refreshStatusNotification()
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
@@ -181,14 +220,97 @@ class OneSecAccessibilityService : AccessibilityService() {
     override fun onDestroy() {
         sessionTimerJob?.cancel()
         limitTimerJob?.cancel()
+        notificationTickerJob?.cancel()
         val app = OneSecApp.from(this)
         flushUsageSession(app.usageTracker.stopCurrentSession())
+        app.statusNotificationController.cancel()
         if (deviceStateReceiverRegistered) {
             runCatching { unregisterReceiver(deviceStateReceiver) }
             deviceStateReceiverRegistered = false
         }
         serviceScope.cancel()
         super.onDestroy()
+    }
+
+    private fun refreshStatusNotification(scheduleTicker: Boolean = true) {
+        notificationTickerJob?.cancel()
+        val app = OneSecApp.from(this)
+        if (!latestState.settings.persistentNotificationEnabled) {
+            app.statusNotificationController.cancel()
+            return
+        }
+
+        val nowMs = System.currentTimeMillis()
+        val excludedPackages = launcherPackages + packageName
+        val live = app.usageTracker.currentSession()
+        val activePkg = live?.packageName?.takeIf { it !in excludedPackages }
+
+        val todayScreenTimeMs = PhoneUsageCalculator.computeTodayScreenTimeMs(
+            sessions = latestSessions,
+            liveSession = live,
+            excludedPackages = excludedPackages,
+            nowMs = nowMs,
+        )
+        val todayUnlockCount = PhoneUsageCalculator.computeTodayUnlockCount(
+            unlocks = latestUnlocks,
+            nowMs = nowMs,
+        )
+
+        val activeLimitCheck = if (activePkg != null) {
+            LimitEvaluationEngine.evaluatePackage(
+                packageName = activePkg,
+                groups = latestGroups,
+                sessions = latestSessions,
+                liveSession = live,
+                nowMs = nowMs,
+            ).takeIf { it.matchedGroup != null }
+        } else {
+            null
+        }
+
+        val activeAppLabel = if (activePkg != null && activeLimitCheck != null) {
+            resolveAppLabelAsync(activePkg)
+        } else {
+            null
+        }
+
+        val content = StatusNotificationFormatter.build(
+            todayScreenTimeMs = todayScreenTimeMs,
+            todayUnlockCount = todayUnlockCount,
+            guardingEnabled = latestState.settings.guardingEnabled,
+            activeAppLabel = activeAppLabel,
+            activeLimitCheck = activeLimitCheck,
+            hasLiveSession = activePkg != null,
+        )
+
+        app.statusNotificationController.update(content)
+
+        if (scheduleTicker && content.nextUpdateIntervalMs > 0L) {
+            val powerManager = getSystemService(Context.POWER_SERVICE) as? PowerManager
+            if (powerManager != null && !powerManager.isInteractive) return
+
+            notificationTickerJob = serviceScope.launch {
+                delay(content.nextUpdateIntervalMs)
+                refreshStatusNotification(scheduleTicker = true)
+            }
+        }
+    }
+
+    private fun resolveAppLabelAsync(pkg: String): String {
+        appLabelCache[pkg]?.let { return it }
+        if (loadingLabels.add(pkg)) {
+            val app = OneSecApp.from(this)
+            serviceScope.launch {
+                val resolved = runCatching { app.installedAppsProvider.loadAppLabel(pkg) }.getOrNull()
+                loadingLabels.remove(pkg)
+                if (!resolved.isNullOrBlank()) {
+                    appLabelCache[pkg] = resolved
+                    refreshStatusNotification()
+                }
+            }
+        }
+        return pkg.substringAfterLast('.')
+            .replaceFirstChar { if (it.isLowerCase()) it.titlecase() else it.toString() }
     }
 
     private fun rearmLimitTimerForCurrentApp() {

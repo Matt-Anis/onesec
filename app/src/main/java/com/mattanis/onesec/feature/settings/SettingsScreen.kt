@@ -65,6 +65,8 @@ fun SettingsScreen(
     onCooldownMinutesChange: (Int) -> Unit,
     onReopenGraceSecondsChange: (Int) -> Unit,
     onResetOnScreenOffChange: (Boolean) -> Unit,
+    onPersistentNotificationChange: (Boolean) -> Unit,
+    onRequestNotificationPermission: () -> Unit,
     onOpenPauseScreenSettings: () -> Unit,
     onOpenPermissions: () -> Unit,
     onClearAnalytics: () -> Unit,
@@ -249,6 +251,67 @@ fun SettingsScreen(
                 )
                 OneSecSurface(contentPadding = PaddingValues(0.dp)) {
                     Column(modifier = Modifier.fillMaxWidth()) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = spacing.cardPadding, vertical = 14.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                OneSecText(
+                                    text = "Live status notification",
+                                    style = typography.bodyMedium,
+                                    color = colors.inkPrimary,
+                                )
+                                OneSecText(
+                                    text = when {
+                                        !state.settings.persistentNotificationEnabled ->
+                                            "Hidden from notification shade"
+                                        !permissionStatus.notificationsGranted ->
+                                            "Allow notifications to display live status"
+                                        else ->
+                                            "Shows today's screen time & active limit left"
+                                    },
+                                    style = typography.caption,
+                                    color = if (
+                                        state.settings.persistentNotificationEnabled &&
+                                        !permissionStatus.notificationsGranted
+                                    ) {
+                                        colors.accent
+                                    } else {
+                                        colors.inkSecondary
+                                    },
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(spacing.sm))
+                            OneSecToggle(
+                                checked = state.settings.persistentNotificationEnabled,
+                                onCheckedChange = { enabled ->
+                                    onPersistentNotificationChange(enabled)
+                                    if (enabled && !permissionStatus.notificationsGranted) {
+                                        onRequestNotificationPermission()
+                                    }
+                                },
+                            )
+                        }
+                        if (
+                            state.settings.persistentNotificationEnabled &&
+                            !permissionStatus.notificationsGranted
+                        ) {
+                            OneSecHairline(
+                                modifier = Modifier.padding(horizontal = spacing.cardPadding),
+                            )
+                            SettingsActionRow(
+                                label = "Allow notifications",
+                                trailingLabel = "Permission needed",
+                                highlightTrailing = true,
+                                onClick = onRequestNotificationPermission,
+                            )
+                        }
+                        OneSecHairline(
+                            modifier = Modifier.padding(horizontal = spacing.cardPadding),
+                        )
                         SettingsActionRow(
                             label = "Pause screen",
                             trailingLabel = when (state.settings.animationStyle) {

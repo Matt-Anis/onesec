@@ -13,6 +13,7 @@ interface OneSecRepository {
     suspend fun setCooldownMinutes(minutes: Int)
     suspend fun setReopenGraceSeconds(seconds: Int)
     suspend fun setResetCooldownOnScreenOff(reset: Boolean)
+    suspend fun setPersistentNotificationEnabled(enabled: Boolean)
     suspend fun setPauseAnimationStyle(style: PauseAnimationStyle)
     suspend fun setShowAttemptsOnPause(show: Boolean)
     suspend fun setShowSecondsOnPause(show: Boolean)

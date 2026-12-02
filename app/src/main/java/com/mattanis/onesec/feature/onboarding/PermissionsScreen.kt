@@ -32,6 +32,7 @@ fun PermissionsScreen(
     onOpenAccessibilitySettings: () -> Unit,
     onOpenOverlaySettings: () -> Unit,
     onOpenBatterySettings: () -> Unit,
+    onRequestNotifications: () -> Unit,
     onDone: () -> Unit,
 ) {
     val colors = OneSecTheme.colors
@@ -91,6 +92,16 @@ fun PermissionsScreen(
                 granted = status.ignoringBatteryOptimizations,
                 actionLabel = if (status.ignoringBatteryOptimizations) "Unrestricted" else "Battery Settings",
                 onAction = onOpenBatterySettings,
+            )
+
+            PermissionStepCard(
+                stepLabel = "04 · OPTIONAL",
+                title = "Live status notification",
+                description = "Displays today's phone screen time and remaining limit time when a limited app is open.",
+                hint = null,
+                granted = status.notificationsGranted,
+                actionLabel = if (status.notificationsGranted) "Notification Settings" else "Allow Notifications",
+                onAction = onRequestNotifications,
             )
 
             Spacer(modifier = Modifier.height(spacing.xxs))

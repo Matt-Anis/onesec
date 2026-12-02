@@ -25,6 +25,7 @@ data class PauseSettings(
     val reopenGraceSeconds: Int = DEFAULT_REOPEN_GRACE_SECONDS,
     val resetCooldownOnScreenOff: Boolean = true,
     val guardingEnabled: Boolean = true,
+    val persistentNotificationEnabled: Boolean = true,
     val animationStyle: PauseAnimationStyle = PauseAnimationStyle.LIQUID,
     val showAttemptsOnPause: Boolean = true,
     val showSecondsOnPause: Boolean = false,
