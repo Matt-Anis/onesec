@@ -5,8 +5,8 @@
 ## Current Snapshot
 
 - **Last Updated**: 2026-12-05
-- **Last Feature Merge on `main`**: PR #37 (`docs/readme-polish-and-icon-path`)
-- **Build Health**: **GREEN** — `./gradlew testDebugUnitTest assembleDebug` passes with zero warnings (`app/build/outputs/apk/debug/app-debug.apk` freshly built)
+- **Last Feature Merge on `main`**: PR #38 (`chore/ci-versioning-and-release`)
+- **Build Health**: **GREEN** — `./gradlew testDebugUnitTest assembleDebug assembleRelease` passes (minified `app-release.apk` = 1.5 MB) + Python SemVer script unit tests pass
 - **Completed Milestones**: M0–M7 + Active Re-Trigger + Room Analytics v3 (Guard + Limits + Phone Unlocks & Screen Time) + Liquid/Ink Pause Screen Customization + App-Blocking Limit Groups + Session Re-check Toggle & Re-open Grace Interval + Persistent Live Usage/Limit Notification
 - **Verified Toolchain**:
   - `ANDROID_HOME=/home/matt-anis/Android/Sdk` (platforms: `android-34`, `android-36`, `android-36.1`; build-tools up to `37.0.0`; licenses accepted)
@@ -60,7 +60,8 @@
   - **PR #34** (`feat/mindful-edit-cooldown`): Added reusable 30-second editorial `OneSecCooldownOverlay` + pure-Kotlin `CooldownCountdown` (with JVM tests) gating Guard app removal (`PerAppDelayOverlay` & `AppPickerScreen`), Guard delay shortening, and Limit Group editing, disabling, and deletion (`LimitsScreen`), while keeping adding new guards/limits instant.
   - **PR #35** (`feat/custom-app-icon`): Added custom adaptive launcher icon (`#101010` obsidian canvas + `#C8B898` champagne foreground + `#FFFFFF` Android 13+ monochrome themed layer) and updated `ic_notification_onesec` + champagne notification tint from `docs/assets/icon.svg`.
   - **PR #36** (`docs/readme-screenshots`, `8f97701`): Captured 6 full-resolution device screenshots into `docs/screenshots/` and added a 3×2 showcase gallery to `README.md`.
-  - **PR #37** (`docs/readme-polish-and-icon-path`): Moved `icon.svg` to `docs/assets/icon.svg` and expanded `README.md` with charcoal-themed badges, options table, architecture & how-it-works guide, tech stack & permissions tables.
+  - **PR #37** (`docs/readme-polish-and-icon-path`, `abf98ba`): Moved `icon.svg` to `docs/assets/icon.svg` and expanded `README.md` with charcoal-themed badges, options table, architecture & how-it-works guide, tech stack & permissions tables.
+  - **PR #38** (`chore/ci-versioning-and-release`): Added dynamic tag/property SemVer versioning (`version.properties` + `app/build.gradle.kts`), ProGuard rules + verified 1.5 MB R8 `assembleRelease` build, `scripts/compute_next_version.py` (+ `unittest` suite) detecting major/minor/patch/skip from PR labels, Conventional Commit titles & `BREAKING CHANGE:`, `.github/workflows/ci.yml` PR gate, and `.github/workflows/release.yml` automated APK release workflow.
 
 ---
 

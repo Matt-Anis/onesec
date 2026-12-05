@@ -164,6 +164,24 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 
 ---
 
+## CI & Automated Releases
+
+Two GitHub Actions workflows automate verification, semantic versioning, and APK releases:
+
+- **CI (`.github/workflows/ci.yml`)**: Runs on every PR targeting `main`—executes Python SemVer tests, JVM unit tests (`testDebugUnitTest`), debug & R8-minified release builds (`assembleDebug assembleRelease`), and prints a **Release Preview** in the PR check summary.
+- **Release (`.github/workflows/release.yml`)**: Runs automatically whenever a PR is merged into `main` (or manually via *Actions → Release → Run workflow*). Detects the SemVer bump from the PR's labels and title, builds a signed R8-minified APK (`onesec-vX.Y.Z.apk`) + `.sha256`, pushes git tag `vX.Y.Z`, and publishes a GitHub Release.
+
+| PR Signal (Labels take priority over title) | SemVer Bump | Example |
+| :--- | :--- | :--- |
+| Label `major` / `breaking`, `!:` in title (`feat!:`), or `BREAKING CHANGE:` in body | **Major** (`X+1.0.0`) | `0.2.3` → `1.0.0` |
+| Label `minor` / `feature`, or title starting with `feat:` / `feat(...):` | **Minor** (`X.Y+1.0`) | `0.2.3` → `0.3.0` |
+| Label `patch` / `fix` / `bug`, or title starting with `fix`, `perf`, `refactor`, `revert` | **Patch** (`X.Y.Z+1`) | `0.2.3` → `0.2.4` |
+| Label `no-release` / `skip-release`, or `docs`, `chore`, `ci`, `test`, `style` | **Skip** | No new release |
+
+> **Release Signing**: Configure `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, and `KEY_PASSWORD` in repository secrets to sign release APKs with your private keystore; otherwise CI falls back to debug signing so released APKs remain immediately installable.
+
+---
+
 ## Project Governance & Documentation
 
 - [`AGENTS.md`](AGENTS.md) — Architecture, design rules, toolchain, git/PR workflow, and session handoff protocol

@@ -107,3 +107,15 @@ Concise log of key technical and product decisions so future sessions understand
 - **Context**: In moments of high impulse, users can easily open OneSec and immediately remove a guarded app, shorten its delay, or edit/pause/delete a Limit Group to bypass their own boundaries.
 - **Decision**: Introduce a reusable 30-second `OneSecCooldownOverlay` (driven by monotonic `System.nanoTime()` and pure-Kotlin `CooldownCountdown`) that requires waiting 30 seconds before confirming any boundary-weakening action: removing an app from Guard (both via `PerAppDelayOverlay` and toggling off in `AppPickerScreen`), shortening an app's custom Guard delay, or editing, pausing, or deleting an existing Limit Group on `LimitsScreen`. Adding new guards, lengthening pause delays, creating new limit groups, or re-enabling paused limit groups remains instant.
 - **Consequences**: Eliminates impulsive one-tap self-bypass across both Guard and Limits without adding friction to setting up healthy boundaries.
+
+---
+
+## ADR-012: PR-Driven SemVer Tagging & Automated GitHub APK Releases
+- **Date**: 2026-12-05
+- **Status**: Accepted
+- **Context**: Pushing commits directly to `main` risks breaking builds, and manually bumping versions and uploading APKs is repetitive and error-prone. Furthermore, automated version-bump commits pushed directly to `main` conflict with strict branch protection rules.
+- **Decision**:
+  1. Derive release version bumps automatically from merged PR metadata (`scripts/compute_next_version.py` — PR labels take precedence over Conventional Commit PR titles and `BREAKING CHANGE:` body lines; `docs`/`chore`/`ci` skip releases unless explicitly labeled).
+  2. Use SemVer git tags (`vX.Y.Z`) as the canonical release version source (with `version.properties` as fallback floor and `versionCode = major * 10000 + minor * 100 + patch`), read automatically by `app/build.gradle.kts` or overridden via `-PversionName`/`-PversionCode`.
+  3. Gate all PRs with `.github/workflows/ci.yml` (`testDebugUnitTest`, `assembleDebug`, `assembleRelease`, and SemVer script tests) and publish signed R8-minified APKs (`onesec-vX.Y.Z.apk` + `.sha256`) automatically on PR merge via `.github/workflows/release.yml` (using private keystore secrets when present, falling back cleanly to debug signing so APKs are always installable).
+- **Consequences**: Zero noisy "bump version" commits on `main`, full compatibility with `main` branch protection, and one-click installable APK releases attached to every feature/fix PR merge.
