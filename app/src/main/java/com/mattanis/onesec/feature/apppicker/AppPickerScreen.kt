@@ -41,6 +41,8 @@ import androidx.compose.ui.unit.dp
 import com.mattanis.onesec.core.data.InstalledApp
 import com.mattanis.onesec.core.data.InstalledAppsProvider
 import com.mattanis.onesec.core.designsystem.component.DurationFormatting
+import com.mattanis.onesec.core.designsystem.component.OneSecButtonStyle
+import com.mattanis.onesec.core.designsystem.component.OneSecCooldownOverlay
 import com.mattanis.onesec.core.designsystem.component.OneSecHairline
 import com.mattanis.onesec.core.designsystem.component.OneSecSearchField
 import com.mattanis.onesec.core.designsystem.component.OneSecText
@@ -66,6 +68,7 @@ fun AppPickerScreen(
     var isLoading by remember { mutableStateOf(true) }
     var searchQuery by remember { mutableStateOf("") }
     var editingApp by remember { mutableStateOf<AppPickerItem?>(null) }
+    var pendingUnguardApp by remember { mutableStateOf<AppPickerItem?>(null) }
 
     LaunchedEffect(installedAppsProvider) {
         isLoading = true
@@ -160,7 +163,13 @@ fun AppPickerScreen(
                                 AppPickerRow(
                                     item = item,
                                     installedAppsProvider = installedAppsProvider,
-                                    onToggle = { guarded -> onToggleApp(item.packageName, guarded) },
+                                    onToggle = { guarded ->
+                                        if (!guarded && item.isGuarded) {
+                                            pendingUnguardApp = item
+                                        } else {
+                                            onToggleApp(item.packageName, guarded)
+                                        }
+                                    },
                                     onEditDelay = { editingApp = item },
                                 )
                                 if (index < items.lastIndex) {
@@ -189,6 +198,29 @@ fun AppPickerScreen(
                     onSave = { customDelay ->
                         onSetCustomDelay(target.packageName, customDelay)
                         editingApp = null
+                    },
+                )
+            }
+        }
+
+        AnimatedVisibility(
+            visible = pendingUnguardApp != null,
+            enter = fadeIn(tween(OneSecMotion.DurationShortMs, easing = OneSecMotion.EasingMeasured)),
+            exit = fadeOut(tween(OneSecMotion.DurationShortMs, easing = OneSecMotion.EasingMeasured)),
+        ) {
+            val target = pendingUnguardApp
+            if (target != null) {
+                OneSecCooldownOverlay(
+                    eyebrow = "REMOVE FROM GUARD",
+                    title = "Remove ${target.label}?",
+                    description = "${target.label} will open immediately without a pause screen.",
+                    confirmLabel = "Remove",
+                    confirmStyle = OneSecButtonStyle.Destructive,
+                    countdownKey = "unguard_${target.packageName}",
+                    onDismiss = { pendingUnguardApp = null },
+                    onConfirm = {
+                        onToggleApp(target.packageName, false)
+                        pendingUnguardApp = null
                     },
                 )
             }

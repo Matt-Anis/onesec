@@ -5,8 +5,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,7 +15,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
@@ -33,7 +30,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -44,6 +40,7 @@ import com.mattanis.onesec.core.data.InstalledApp
 import com.mattanis.onesec.core.data.InstalledAppsProvider
 import com.mattanis.onesec.core.designsystem.component.OneSecButton
 import com.mattanis.onesec.core.designsystem.component.OneSecButtonStyle
+import com.mattanis.onesec.core.designsystem.component.OneSecCooldownOverlay
 import com.mattanis.onesec.core.designsystem.component.OneSecHairline
 import com.mattanis.onesec.core.designsystem.component.OneSecProgressLine
 import com.mattanis.onesec.core.designsystem.component.OneSecSurface
@@ -64,6 +61,12 @@ import com.mattanis.onesec.core.model.LiveForegroundSession
 import com.mattanis.onesec.feature.apppicker.AppIconFrame
 import kotlinx.coroutines.delay
 
+private sealed interface PendingLimitAction {
+    data class Edit(val group: LimitGroup) : PendingLimitAction
+    data class Disable(val group: LimitGroup) : PendingLimitAction
+    data class Delete(val group: LimitGroup) : PendingLimitAction
+}
+
 @Composable
 fun LimitsScreen(
     groups: List<LimitGroup>,
@@ -83,7 +86,7 @@ fun LimitsScreen(
 
     var installedAppMap by remember { mutableStateOf<Map<String, InstalledApp>>(emptyMap()) }
     var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    var groupPendingDelete by remember { mutableStateOf<LimitGroup?>(null) }
+    var pendingAction by remember { mutableStateOf<PendingLimitAction?>(null) }
 
     LaunchedEffect(installedAppsProvider) {
         installedAppMap = installedAppsProvider.loadInstalledApps().associateBy { it.packageName }
@@ -228,11 +231,17 @@ fun LimitsScreen(
                             nowMs = nowMs,
                             installedAppMap = installedAppMap,
                             installedAppsProvider = installedAppsProvider,
-                            onToggle = { enabled -> onToggleGroup(status.group.id, enabled) },
-                            onClick = { onEditGroup(status.group) },
+                            onToggle = { enabled ->
+                                if (!enabled && status.group.enabled) {
+                                    pendingAction = PendingLimitAction.Disable(status.group)
+                                } else {
+                                    onToggleGroup(status.group.id, enabled)
+                                }
+                            },
+                            onClick = { pendingAction = PendingLimitAction.Edit(status.group) },
                             onLongClick = {
                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                groupPendingDelete = status.group
+                                pendingAction = PendingLimitAction.Delete(status.group)
                             },
                         )
                     }
@@ -273,20 +282,65 @@ fun LimitsScreen(
         }
 
         AnimatedVisibility(
-            visible = groupPendingDelete != null,
+            visible = pendingAction != null,
             enter = fadeIn(tween(OneSecMotion.DurationShortMs, easing = OneSecMotion.EasingMeasured)),
             exit = fadeOut(tween(OneSecMotion.DurationShortMs, easing = OneSecMotion.EasingMeasured)),
         ) {
-            val target = groupPendingDelete
-            if (target != null) {
-                DeleteGroupConfirmOverlay(
-                    group = target,
-                    onDismiss = { groupPendingDelete = null },
-                    onConfirmDelete = {
-                        onDeleteGroup(target.id)
-                        groupPendingDelete = null
-                    },
-                )
+            when (val action = pendingAction) {
+                is PendingLimitAction.Edit -> {
+                    val group = action.group
+                    OneSecCooldownOverlay(
+                        eyebrow = "EDIT LIMIT GROUP",
+                        title = "Edit \"${group.name}\"?",
+                        description = "Wait 30 seconds before modifying this group's apps or time limit.",
+                        confirmLabel = "Edit group",
+                        confirmStyle = OneSecButtonStyle.Primary,
+                        countdownKey = "edit_group_${group.id}",
+                        onDismiss = { pendingAction = null },
+                        onConfirm = {
+                            pendingAction = null
+                            onEditGroup(group)
+                        },
+                    )
+                }
+
+                is PendingLimitAction.Disable -> {
+                    val group = action.group
+                    val appWord = if (group.packageNames.size == 1) "app" else "apps"
+                    OneSecCooldownOverlay(
+                        eyebrow = "PAUSE LIMIT GROUP",
+                        title = "Pause \"${group.name}\"?",
+                        description = "The ${group.packageNames.size} $appWord in this group will not be blocked while this limit is paused.",
+                        confirmLabel = "Pause limit",
+                        confirmStyle = OneSecButtonStyle.Destructive,
+                        countdownKey = "disable_group_${group.id}",
+                        onDismiss = { pendingAction = null },
+                        onConfirm = {
+                            pendingAction = null
+                            onToggleGroup(group.id, false)
+                        },
+                    )
+                }
+
+                is PendingLimitAction.Delete -> {
+                    val group = action.group
+                    val appWord = if (group.packageNames.size == 1) "app" else "apps"
+                    OneSecCooldownOverlay(
+                        eyebrow = "DELETE LIMIT GROUP",
+                        title = "Delete \"${group.name}\"?",
+                        description = "The ${group.packageNames.size} $appWord in this group will no longer be blocked by this limit.",
+                        confirmLabel = "Delete",
+                        confirmStyle = OneSecButtonStyle.Destructive,
+                        countdownKey = "delete_group_${group.id}",
+                        onDismiss = { pendingAction = null },
+                        onConfirm = {
+                            pendingAction = null
+                            onDeleteGroup(group.id)
+                        },
+                    )
+                }
+
+                null -> Unit
             }
         }
     }
@@ -395,87 +449,6 @@ private fun LimitGroupCard(
                         text = "+$overflow",
                         style = typography.caption,
                         color = colors.inkTertiary,
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun DeleteGroupConfirmOverlay(
-    group: LimitGroup,
-    onDismiss: () -> Unit,
-    onConfirmDelete: () -> Unit,
-) {
-    val colors = OneSecTheme.colors
-    val spacing = OneSecTheme.spacing
-    val typography = OneSecTheme.typography
-
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Color(0xCC0A0A0A))
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                onClick = onDismiss,
-            )
-            .navigationBarsPadding(),
-        contentAlignment = Alignment.BottomCenter,
-    ) {
-        OneSecSurface(
-            elevated = true,
-            borderColor = colors.destructive.copy(alpha = 0.55f),
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(spacing.md)
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    onClick = {},
-                ),
-            contentPadding = PaddingValues(spacing.lg),
-        ) {
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(spacing.md),
-            ) {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    OneSecText(
-                        text = "DELETE LIMIT GROUP",
-                        style = typography.label,
-                        color = colors.destructive,
-                    )
-                    OneSecText(
-                        text = "Delete \"${group.name}\"?",
-                        style = typography.sectionTitle,
-                        color = colors.inkPrimary,
-                    )
-                    OneSecText(
-                        text = "The ${group.packageNames.size} ${if (group.packageNames.size == 1) "app" else "apps"} in this group will no longer be blocked by this limit.",
-                        style = typography.body,
-                        color = colors.inkSecondary,
-                    )
-                }
-
-                OneSecHairline()
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(spacing.sm),
-                ) {
-                    OneSecButton(
-                        label = "Cancel",
-                        onClick = onDismiss,
-                        style = OneSecButtonStyle.Secondary,
-                        modifier = Modifier.weight(1f),
-                    )
-                    OneSecButton(
-                        label = "Delete",
-                        onClick = onConfirmDelete,
-                        style = OneSecButtonStyle.Destructive,
-                        modifier = Modifier.weight(1f),
                     )
                 }
             }

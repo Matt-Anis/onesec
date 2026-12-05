@@ -25,15 +25,22 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import com.mattanis.onesec.core.designsystem.component.CooldownCountdown
 import com.mattanis.onesec.core.designsystem.component.DurationFormatting
 import com.mattanis.onesec.core.designsystem.component.OneSecButton
 import com.mattanis.onesec.core.designsystem.component.OneSecButtonStyle
+import com.mattanis.onesec.core.designsystem.component.OneSecCooldownOverlay
 import com.mattanis.onesec.core.designsystem.component.OneSecDurationSelector
 import com.mattanis.onesec.core.designsystem.component.OneSecHairline
 import com.mattanis.onesec.core.designsystem.component.OneSecSurface
 import com.mattanis.onesec.core.designsystem.component.OneSecText
 import com.mattanis.onesec.core.designsystem.component.OneSecToggle
 import com.mattanis.onesec.core.designsystem.theme.OneSecTheme
+
+private sealed interface PendingGuardChange {
+    data object Remove : PendingGuardChange
+    data class ShortenDelay(val nextCustomDelaySeconds: Int?) : PendingGuardChange
+}
 
 @Composable
 fun PerAppDelayOverlay(
@@ -52,6 +59,46 @@ fun PerAppDelayOverlay(
     var useCustom by remember(packageName) { mutableStateOf(currentCustomDelaySeconds != null) }
     var customDelay by remember(packageName) {
         mutableIntStateOf(currentCustomDelaySeconds ?: globalDelaySeconds)
+    }
+    var pendingChange by remember(packageName) { mutableStateOf<PendingGuardChange?>(null) }
+
+    when (val pending = pendingChange) {
+        PendingGuardChange.Remove -> {
+            OneSecCooldownOverlay(
+                eyebrow = "REMOVE FROM GUARD",
+                title = "Remove $appLabel?",
+                description = "$appLabel will open immediately without a pause screen.",
+                confirmLabel = "Remove",
+                confirmStyle = OneSecButtonStyle.Destructive,
+                countdownKey = "remove_$packageName",
+                onDismiss = { pendingChange = null },
+                onConfirm = {
+                    pendingChange = null
+                    onRemove?.invoke()
+                },
+            )
+            return
+        }
+
+        is PendingGuardChange.ShortenDelay -> {
+            val nextEffective = DurationFormatting.clamp(pending.nextCustomDelaySeconds ?: globalDelaySeconds)
+            OneSecCooldownOverlay(
+                eyebrow = "SHORTEN PAUSE",
+                title = "Lower pause for $appLabel?",
+                description = "The pause before opening $appLabel will drop to ${DurationFormatting.formatVerbose(nextEffective)}.",
+                confirmLabel = "Apply change",
+                confirmStyle = OneSecButtonStyle.Primary,
+                countdownKey = "shorten_${packageName}_$nextEffective",
+                onDismiss = { pendingChange = null },
+                onConfirm = {
+                    pendingChange = null
+                    onSave(pending.nextCustomDelaySeconds)
+                },
+            )
+            return
+        }
+
+        null -> Unit
     }
 
     Box(
@@ -144,7 +191,20 @@ fun PerAppDelayOverlay(
                     )
                     OneSecButton(
                         label = "Save",
-                        onClick = { onSave(if (useCustom) customDelay else null) },
+                        onClick = {
+                            val nextCustom = if (useCustom) customDelay else null
+                            if (
+                                CooldownCountdown.isWeakeningGuardDelay(
+                                    currentCustomDelaySeconds = currentCustomDelaySeconds,
+                                    globalDelaySeconds = globalDelaySeconds,
+                                    nextCustomDelaySeconds = nextCustom,
+                                )
+                            ) {
+                                pendingChange = PendingGuardChange.ShortenDelay(nextCustom)
+                            } else {
+                                onSave(nextCustom)
+                            }
+                        },
                         style = OneSecButtonStyle.Primary,
                         modifier = Modifier.weight(1f),
                     )
@@ -154,7 +214,7 @@ fun PerAppDelayOverlay(
                     OneSecHairline()
                     OneSecButton(
                         label = "Remove $appLabel from guard",
-                        onClick = onRemove,
+                        onClick = { pendingChange = PendingGuardChange.Remove },
                         style = OneSecButtonStyle.Destructive,
                         modifier = Modifier.fillMaxWidth(),
                     )
