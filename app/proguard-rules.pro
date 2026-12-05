@@ -1,1 +1,10 @@
-# Add project specific ProGuard rules here.
+# Keep Room generated database & DAO implementations
+-keep class * extends androidx.room.RoomDatabase
+-keep @androidx.room.Entity class *
+-dontwarn androidx.room.paging.**
+
+# Keep AccessibilityService subclass referenced from AndroidManifest.xml
+-keep class com.mattanis.onesec.service.OneSecAccessibilityService { *; }
+
+# Keep Kotlin Metadata for reflection/serialization used by DataStore & Room
+-keepattributes *Annotation*, Signature, InnerClasses, EnclosingMethod
