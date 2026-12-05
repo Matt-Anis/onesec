@@ -61,6 +61,7 @@ class StatusNotificationController(
 
         val builder = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification_onesec)
+            .setColor(ACCENT_COLOR_INT)
             .setContentTitle(content.title)
             .setContentText(content.text)
             .setOngoing(true)
@@ -120,6 +121,7 @@ class StatusNotificationController(
         const val ACTION_NOTIFICATION_DISMISSED: String =
             "com.mattanis.onesec.action.STATUS_NOTIFICATION_DISMISSED"
 
+        private const val ACCENT_COLOR_INT: Int = 0xFFC8B898.toInt()
         private const val REQUEST_OPEN_APP: Int = 101
         private const val REQUEST_DISMISSED: Int = 102
     }

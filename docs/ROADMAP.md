@@ -66,5 +66,5 @@ Each milestone maps to a dedicated feature branch, atomic commits, and a merged 
 ## M8 — Polish, Edge Cases & Release Build (`feat/polish-and-release`)
 - [x] Screen-off broadcast receiver to reset active cooldowns (implemented in M5)
 - [ ] Split-screen / system dialog / Android 13+ restricted-settings UX hardening
-- [ ] Custom monochrome adaptive app icon (charcoal + italic monogram)
+- [x] Custom monochrome adaptive app icon (charcoal + italic monogram)
 - [ ] Release build verification (`assembleRelease` with R8/ProGuard) & real-device test checklist
