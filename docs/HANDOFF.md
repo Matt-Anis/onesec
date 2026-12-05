@@ -4,8 +4,8 @@
 
 ## Current Snapshot
 
-- **Last Updated**: 2026-12-02
-- **Last Feature Merge on `main`**: PR #33 (`feat/realtime-notification-chronometer`)
+- **Last Updated**: 2026-12-05
+- **Last Feature Merge on `main`**: PR #34 (`feat/mindful-edit-cooldown`)
 - **Build Health**: **GREEN** — `./gradlew testDebugUnitTest assembleDebug` passes with zero warnings (`app/build/outputs/apk/debug/app-debug.apk` freshly built)
 - **Completed Milestones**: M0–M7 + Active Re-Trigger + Room Analytics v3 (Guard + Limits + Phone Unlocks & Screen Time) + Liquid/Ink Pause Screen Customization + App-Blocking Limit Groups + Session Re-check Toggle & Re-open Grace Interval + Persistent Live Usage/Limit Notification
 - **Verified Toolchain**:
@@ -56,7 +56,8 @@
   - **PR #30** (`feat/persistent-usage-notification`, `d06724a`): Added live daily screen-time & unlock helpers in `PhoneUsageCalculator`, pure-Kotlin `StatusNotificationFormatter` + unit tests, `StatusNotificationController` (`IMPORTANCE_LOW`, silent, ongoing, auto-reposting on dismiss) with monochrome `ic_notification_onesec` vector icon, live `OneSecAccessibilityService` updates (showing today's screen time or active limited app remaining time + progress bar with screen-aware refresh cadence), `POST_NOTIFICATIONS` permission handling, and Settings/Permissions UI.
   - **PR #31** (`docs/session-2-handoff`, `2e86ddc`): Mid-session handoff update.
   - **PR #32** (`fix/phone-unlock-broadcast-receiver`, `684cfc2`): Split `OneSecAccessibilityService` receivers into `RECEIVER_EXPORTED` for system broadcasts (`ACTION_SCREEN_OFF`, `ACTION_SCREEN_ON`, `ACTION_USER_PRESENT` from `com.android.systemui`) and `RECEIVER_NOT_EXPORTED` for internal dismiss broadcast, fixing phone unlocks staying at `0` on Android 13–15.
-  - **PR #33** (`feat/realtime-notification-chronometer`): Upgraded persistent status notification to Android's native chronometer (`setUsesChronometer(true)` + `setChronometerCountDown`) for zero-battery real-time 1-second ticking (counting down active app limit remaining, counting up today's screen time while using an app, freezing cleanly when idle on Home/locked).
+  - **PR #33** (`feat/realtime-notification-chronometer`, `5a60ac3`): Upgraded persistent status notification to Android's native chronometer (`setUsesChronometer(true)` + `setChronometerCountDown`) for zero-battery real-time 1-second ticking (counting down active app limit remaining, counting up today's screen time while using an app, freezing cleanly when idle on Home/locked).
+  - **PR #34** (`feat/mindful-edit-cooldown`): Added reusable 30-second editorial `OneSecCooldownOverlay` + pure-Kotlin `CooldownCountdown` (with JVM tests) gating Guard app removal (`PerAppDelayOverlay` & `AppPickerScreen`), Guard delay shortening, and Limit Group editing, disabling, and deletion (`LimitsScreen`), while keeping adding new guards/limits instant.
 
 ---
 

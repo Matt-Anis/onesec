@@ -98,3 +98,12 @@ Concise log of key technical and product decisions so future sessions understand
 - **Context**: Users want ambient, at-a-glance awareness of today's phone screen time and immediate visibility into remaining limit time whenever they open an app governed by a Limit Group.
 - **Decision**: Drive a silent `IMPORTANCE_LOW`, ongoing notification (`StatusNotificationController`) directly from `OneSecAccessibilityService` using pure-Kotlin `StatusNotificationFormatter` and live `PhoneUsageCalculator.computeTodayScreenTimeMs`. Use Android's native notification chronometer (`setUsesChronometer(true)` + `setChronometerCountDown`) for zero-battery 1-second real-time ticking: counting down remaining time when a limited app is open, counting up today's screen time while using a non-limited app, and freezing cleanly when idle on launcher or locked. Re-post on `deleteIntent` while enabled so it remains persistent on Android 14+. Register system broadcasts (`ACTION_USER_PRESENT`, `ACTION_SCREEN_ON`, `ACTION_SCREEN_OFF`) with `RECEIVER_EXPORTED` on API 33+ because `ACTION_USER_PRESENT` is dispatched by `com.android.systemui` (non-system UID).
 - **Consequences**: Zero extra foreground-service overhead, exact parity with Insights screen-time calculations, negligible battery impact, and graceful opt-in `POST_NOTIFICATIONS` permission flow on Android 13+.
+
+---
+
+## ADR-011: 30-Second Mindful Cooldown Before Weakening Guards or Editing Limits
+- **Date**: 2026-12-05
+- **Status**: Accepted
+- **Context**: In moments of high impulse, users can easily open OneSec and immediately remove a guarded app, shorten its delay, or edit/pause/delete a Limit Group to bypass their own boundaries.
+- **Decision**: Introduce a reusable 30-second `OneSecCooldownOverlay` (driven by monotonic `System.nanoTime()` and pure-Kotlin `CooldownCountdown`) that requires waiting 30 seconds before confirming any boundary-weakening action: removing an app from Guard (both via `PerAppDelayOverlay` and toggling off in `AppPickerScreen`), shortening an app's custom Guard delay, or editing, pausing, or deleting an existing Limit Group on `LimitsScreen`. Adding new guards, lengthening pause delays, creating new limit groups, or re-enabling paused limit groups remains instant.
+- **Consequences**: Eliminates impulsive one-tap self-bypass across both Guard and Limits without adding friction to setting up healthy boundaries.
