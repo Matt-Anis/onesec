@@ -1,0 +1,155 @@
+name: Release
+
+on:
+  pull_request:
+    types: [closed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: "Version bump to publish"
+        required: true
+        default: "patch"
+        type: choice
+        options:
+          - patch
+          - minor
+          - major
+
+permissions:
+  contents: write
+  pull-requests: read
+
+concurrency:
+  group: release-main
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Version Bump & Release APK
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.merged == true
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Detect next version from merged PR
+        id: semver
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title || '' }}
+          PR_BODY: ${{ github.event.pull_request.body || '' }}
+          PR_LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
+          FORCE_BUMP: ${{ github.event.inputs.bump || '' }}
+        run: |
+          BASE_VERSION=$(git tag --list "v*.*.*" --sort=-v:refname | head -n 1 | sed 's/^v//')
+          if [ -z "$BASE_VERSION" ]; then
+            BASE_VERSION=$(grep '^VERSION_NAME=' version.properties | cut -d= -f2)
+          fi
+          python3 scripts/compute_next_version.py \
+            --current-version "$BASE_VERSION" \
+            --pr-title "$PR_TITLE" \
+            --pr-labels "$PR_LABELS" \
+            --pr-body "$PR_BODY" \
+            --force-bump "$FORCE_BUMP" | tee -a "$GITHUB_OUTPUT"
+
+      - name: Skip release when PR does not trigger a version bump
+        if: steps.semver.outputs.should_release != 'true'
+        run: |
+          echo "Skipping release: ${{ steps.semver.outputs.reason }}"
+          echo "### Release Skipped" >> "$GITHUB_STEP_SUMMARY"
+          echo "Reason: ${{ steps.semver.outputs.reason }} (stays at \`v${{ steps.semver.outputs.current_version }}\`)." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Set up JDK 21
+        if: steps.semver.outputs.should_release == 'true'
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Gradle
+        if: steps.semver.outputs.should_release == 'true'
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Decode release keystore (optional)
+        if: steps.semver.outputs.should_release == 'true'
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/release.keystore"
+            echo "RELEASE_STORE_FILE=$RUNNER_TEMP/release.keystore" >> "$GITHUB_ENV"
+            echo "Using release keystore from repository secrets."
+          else
+            echo "No KEYSTORE_BASE64 secret configured; falling back to debug signing."
+          fi
+
+      - name: Run unit tests and build release APK
+        if: steps.semver.outputs.should_release == 'true'
+        env:
+          RELEASE_STORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          RELEASE_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          ./gradlew testDebugUnitTest assembleRelease \
+            -PversionName="${{ steps.semver.outputs.next_version }}" \
+            -PversionCode="${{ steps.semver.outputs.next_version_code }}" \
+            --stacktrace
+
+      - name: Prepare release artifacts
+        if: steps.semver.outputs.should_release == 'true'
+        run: |
+          NEXT_TAG="${{ steps.semver.outputs.next_tag }}"
+          APK_SOURCE="app/build/outputs/apk/release/app-release.apk"
+          if [ ! -f "$APK_SOURCE" ]; then
+            echo "Expected release APK at $APK_SOURCE" >&2
+            exit 1
+          fi
+          mkdir -p dist
+          cp "$APK_SOURCE" "dist/onesec-${NEXT_TAG}.apk"
+          (cd dist && sha256sum "onesec-${NEXT_TAG}.apk" > "onesec-${NEXT_TAG}.apk.sha256")
+          cat "dist/onesec-${NEXT_TAG}.apk.sha256"
+
+      - name: Tag and publish GitHub Release
+        if: steps.semver.outputs.should_release == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NEXT_TAG: ${{ steps.semver.outputs.next_tag }}
+          NEXT_VERSION: ${{ steps.semver.outputs.next_version }}
+          NEXT_CODE: ${{ steps.semver.outputs.next_version_code }}
+          BUMP_REASON: ${{ steps.semver.outputs.reason }}
+          PR_NUMBER: ${{ github.event.pull_request.number || '' }}
+          PR_TITLE: ${{ github.event.pull_request.title || '' }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          if ! git rev-parse "$NEXT_TAG" >/dev/null 2>&1; then
+            git tag -a "$NEXT_TAG" -m "Release $NEXT_TAG (versionCode $NEXT_CODE)"
+            git push origin "$NEXT_TAG"
+          fi
+
+          SHA256=$(cut -d' ' -f1 "dist/onesec-${NEXT_TAG}.apk.sha256")
+          NOTES_FILE="$RUNNER_TEMP/release-notes.md"
+          {
+            echo "## onesec ${NEXT_TAG}"
+            echo ""
+            if [ -n "$PR_NUMBER" ]; then
+              echo "- **Trigger**: PR #${PR_NUMBER} — ${PR_TITLE}"
+            else
+              echo "- **Trigger**: Manual release dispatch"
+            fi
+            echo "- **Version**: \`${NEXT_VERSION}\` (Android \`versionCode\` \`${NEXT_CODE}\`)"
+            echo "- **Bump detection**: ${BUMP_REASON}"
+            echo "- **APK SHA-256**: \`${SHA256}\`"
+          } > "$NOTES_FILE"
+
+          gh release create "$NEXT_TAG" \
+            "dist/onesec-${NEXT_TAG}.apk" \
+            "dist/onesec-${NEXT_TAG}.apk.sha256" \
+            --title "onesec ${NEXT_TAG}" \
+            --notes-file "$NOTES_FILE" \
+            --generate-notes
