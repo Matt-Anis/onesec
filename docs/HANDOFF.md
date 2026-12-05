@@ -5,7 +5,7 @@
 ## Current Snapshot
 
 - **Last Updated**: 2026-12-05
-- **Last Feature Merge on `main`**: PR #35 (`feat/custom-app-icon`)
+- **Last Feature Merge on `main`**: PR #37 (`docs/readme-polish-and-icon-path`)
 - **Build Health**: **GREEN** — `./gradlew testDebugUnitTest assembleDebug` passes with zero warnings (`app/build/outputs/apk/debug/app-debug.apk` freshly built)
 - **Completed Milestones**: M0–M7 + Active Re-Trigger + Room Analytics v3 (Guard + Limits + Phone Unlocks & Screen Time) + Liquid/Ink Pause Screen Customization + App-Blocking Limit Groups + Session Re-check Toggle & Re-open Grace Interval + Persistent Live Usage/Limit Notification
 - **Verified Toolchain**:
@@ -58,7 +58,9 @@
   - **PR #32** (`fix/phone-unlock-broadcast-receiver`, `684cfc2`): Split `OneSecAccessibilityService` receivers into `RECEIVER_EXPORTED` for system broadcasts (`ACTION_SCREEN_OFF`, `ACTION_SCREEN_ON`, `ACTION_USER_PRESENT` from `com.android.systemui`) and `RECEIVER_NOT_EXPORTED` for internal dismiss broadcast, fixing phone unlocks staying at `0` on Android 13–15.
   - **PR #33** (`feat/realtime-notification-chronometer`, `5a60ac3`): Upgraded persistent status notification to Android's native chronometer (`setUsesChronometer(true)` + `setChronometerCountDown`) for zero-battery real-time 1-second ticking (counting down active app limit remaining, counting up today's screen time while using an app, freezing cleanly when idle on Home/locked).
   - **PR #34** (`feat/mindful-edit-cooldown`): Added reusable 30-second editorial `OneSecCooldownOverlay` + pure-Kotlin `CooldownCountdown` (with JVM tests) gating Guard app removal (`PerAppDelayOverlay` & `AppPickerScreen`), Guard delay shortening, and Limit Group editing, disabling, and deletion (`LimitsScreen`), while keeping adding new guards/limits instant.
-  - **PR #35** (`feat/custom-app-icon`): Added custom adaptive launcher icon (`#101010` obsidian canvas + `#C8B898` champagne foreground + `#FFFFFF` Android 13+ monochrome themed layer) and updated `ic_notification_onesec` + champagne notification tint from `icon.svg`.
+  - **PR #35** (`feat/custom-app-icon`): Added custom adaptive launcher icon (`#101010` obsidian canvas + `#C8B898` champagne foreground + `#FFFFFF` Android 13+ monochrome themed layer) and updated `ic_notification_onesec` + champagne notification tint from `docs/assets/icon.svg`.
+  - **PR #36** (`docs/readme-screenshots`, `8f97701`): Captured 6 full-resolution device screenshots into `docs/screenshots/` and added a 3×2 showcase gallery to `README.md`.
+  - **PR #37** (`docs/readme-polish-and-icon-path`): Moved `icon.svg` to `docs/assets/icon.svg` and expanded `README.md` with charcoal-themed badges, options table, architecture & how-it-works guide, tech stack & permissions tables.
 
 ---
 

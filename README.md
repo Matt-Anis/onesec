@@ -1,9 +1,14 @@
 <div align="center">
-  <img src="icon.svg" alt="onesec logo" width="84" height="84" />
+  <img src="docs/assets/icon.svg" alt="onesec logo" width="84" height="84" />
   <h1><em>onesec</em></h1>
   <p><strong>A quiet, minimalist Android app that places a deliberate pause between impulse and mindless scrolling.</strong></p>
+
   <p>
-    Native Kotlin &middot; Jetpack Compose &middot; Android 8.0+ (API 26+) &middot; 100% Local &amp; Private
+    <img src="https://img.shields.io/badge/Kotlin-2.1.20-C8B898?style=flat-square&labelColor=171717" alt="Kotlin 2.1.20" />
+    <img src="https://img.shields.io/badge/Jetpack%20Compose-Foundation%20Only-C8B898?style=flat-square&labelColor=171717" alt="Jetpack Compose Foundation Only" />
+    <img src="https://img.shields.io/badge/Android-8.0%2B%20(API%2026%E2%80%9335)-EDEAE4?style=flat-square&labelColor=171717" alt="Android 8.0+ (API 26–35)" />
+    <img src="https://img.shields.io/badge/Storage-Room%20SQLite%20%2B%20DataStore-EDEAE4?style=flat-square&labelColor=171717" alt="Room SQLite + DataStore" />
+    <img src="https://img.shields.io/badge/Privacy-100%25%20On--Device%20%C2%B7%20Zero%20Internet-C8B898?style=flat-square&labelColor=171717" alt="100% On-Device · Zero Internet" />
   </p>
 </div>
 
@@ -50,22 +55,87 @@
 
 ---
 
-## Key Features
+## Options & Capabilities
 
-- **Editorial Pause Ritual**: Intercepts launches of guarded apps with a calm charcoal liquid-fill or ink-draw `onesec` screen before offering a deliberate **Leave** or **Continue** choice.
-- **Session Re-check & Re-open Grace**: Optional periodic mid-session check-ins (`1m`–`15m`) while scrolling continuously, plus a configurable re-open grace interval (`Always`, `15s`–`1m`) so quick app switches never feel annoying.
-- **App-Blocking Limit Groups**: Create named groups with **hourly** or **daily** time budgets—shared across the group or enforced per app—with instant mid-scroll blocking.
-- **30-Second Anti-Bypass Cooldown**: Removing a guarded app, shortening its delay, or editing, pausing, or deleting a limit group requires waiting through a 30-second countdown.
-- **Local-First Insights**: On-device Room SQLite analytics tracking Guard attempts, walk-away rate, estimated focus saved, phone screen time, and daily unlocks across Day, Week, Month, and All-time Average views.
-- **Live Status Notification**: Silent persistent notification powered by Android's native chronometer—counting up today's phone screen time in real time and switching to a live countdown whenever a limited app is open.
+Every boundary in **onesec** is configurable without cluttering the interface:
+
+| Feature / Option | Controls & Range | Behavior |
+| :--- | :--- | :--- |
+| **App Guard** | Per-app toggle + searchable launcher picker | Intercepts selected apps immediately on launch with a full-screen pause ritual before offering **Leave** or **Continue**. |
+| **Pause Duration** | Global default (`10s`–`60s`, 5s steps) + per-app override | Custom delays override the global default per app; toggling an app off preserves its custom duration if re-enabled. |
+| **Pause Screen Style** | `Liquid fill` or `Ink draw` + attempt count & seconds toggles | Slow-start (`t^2.4`) liquid wave or left-to-right ink stroke over the `onesec` wordmark, with optional 24h/7d attempt readout and live full-screen preview. |
+| **Periodic Session Re-check** | Toggle (`On` / `Off`) + `1m`, `5m`, `10m`, `15m` presets | When enabled, re-triggers the pause screen automatically while you stay continuously inside a guarded app once the window elapses. |
+| **Re-open Grace Interval** | `Always` (`0s`) to `1m` (`60s`) in `5s` steps (default `15s`) | Skips re-pausing if you briefly leave an approved app and return within the grace window. Mindful exits (**Leave**) never grant grace. |
+| **Reset on Screen Lock** | Toggle (`On` / `Off`, default `On`) | Clears active approved sessions when the screen turns off so unlocking back into a guarded app pauses again. |
+| **App-Blocking Limit Groups** | Named groups · `Per hour` / `Per day` · `Combined` / `Per app` · 3D wheel picker | Hard-blocks apps the second their budget runs out (prioritized ahead of pause delays), even mid-scroll, with a strict **Return home** obsidian block screen. |
+| **30s Anti-Bypass Cooldown** | Automatic `30s` countdown overlay | Required before removing a guarded app, lowering a custom pause delay, or editing, pausing, or deleting an active Limit Group. Adding protection stays instant. |
+| **Live Status Notification** | Toggle (`On` / `Off`, default `On`) | Silent persistent notification using Android's native chronometer: counts up today's screen time live while using apps, switches to a real-time countdown + progress bar when a limited app is open, and freezes when idle on Home or locked. |
+| **Insights (`Guard` \| `Phone`)** | `Day` · `Week` · `Month` · `Avg` + calendar stepper | Local analytics for attempts, walk-away rate, estimated focus saved, blocks, phone screen time (excluding launcher), lock-screen pickups, 24h cubic spline curves with all-time average overlays, and top apps. |
+
+---
+
+## How It Works
+
+**onesec** is intentionally built with **zero internet permission** and **no background polling loops**—everything is event-driven and runs locally on-device.
+
+### 1. Event-Driven Launch Interception & Usage Tracking
+- `OneSecAccessibilityService` subscribes strictly to `TYPE_WINDOW_STATE_CHANGED` with `canRetrieveWindowContent="false"`, so it only sees the foreground package name—never screen text, passwords, or keystrokes.
+- Transient system windows (keyboards/IMEs, `SystemUI`, permission controllers) are filtered out so typing or pulling down the notification shade never interrupts an active session.
+- On every foreground app transition, the service evaluates rules in priority order:
+  1. **Hard App Limits (`LimitEvaluationEngine`)** — Checks all enabled Limit Groups (clamping historical sessions + the live foreground session across clock-hour and midnight boundaries). If exceeded, launches `BlockedActivity` immediately and logs a `block_events` row.
+  2. **Pause Guard (`InterceptionEngine`)** — Checks per-app `ApprovedSession(recheckExpiresAtMs, leftAtMs)` against the re-open grace interval and session re-check window. If a pause is required, launches `InterceptionActivity` (`singleInstance`, `excludeFromRecents`, Back-to-Home guarded).
+  3. **Foreground Tracking & Live Timers (`ForegroundUsageTracker`)** — Starts tracking active foreground usage (excluding home launchers and OneSec itself), arms exact coroutine timers for mid-scroll limit enforcement and periodic session re-checks, and flushes completed sessions to Room on app switch, interception, or `ACTION_SCREEN_OFF`.
+
+### 2. Zero-Battery Real-Time Notification & Unlock Tracking
+- `StatusNotificationController` posts an `IMPORTANCE_LOW`, silent ongoing notification driven by Android's native `setUsesChronometer(true)` / `setChronometerCountDown(...)`, letting SystemUI tick every exact second without waking the app's CPU.
+- Lock-screen pickups are captured via a dedicated `RECEIVER_EXPORTED` system broadcast receiver listening to `ACTION_USER_PRESENT` (required on Android 13+ because `USER_PRESENT` is dispatched by `com.android.systemui`), while internal notification-dismiss re-posting stays isolated on a `RECEIVER_NOT_EXPORTED` receiver.
+
+### 3. Pure-Kotlin Domain & Testability
+Core state machines and analytics engines (`InterceptionEngine`, `LimitEvaluationEngine`, `AnalyticsCalculator`, `PhoneUsageCalculator`, `LimitStatsCalculator`, `StatusNotificationFormatter`, `CooldownCountdown`, `PauseConfigResolver`) are pure Kotlin with zero Android framework dependencies, enabling fast JVM unit tests via `./gradlew testDebugUnitTest`.
+
+---
+
+## Tech Stack
+
+| Layer | Technology | Notes |
+| :--- | :--- | :--- |
+| **Language** | Kotlin `2.1.20` | Coroutines & `Flow` reactive state |
+| **UI** | Jetpack Compose BOM `2025.04.01` (`foundation` + `ui`) | Deliberately **zero Material 3 dependency**; all components, Canvas icons, spline charts & 3D wheel pickers are bespoke in `core/designsystem` |
+| **Structured DB** | Room `2.7.0` (SQLite) + KSP `2.1.20-2.0.1` | Schema v3 (`interception_events`, `limit_groups`, `app_usage_sessions`, `block_events`, `phone_unlocks`) with explicit migrations (`MIGRATION_1_2`, `MIGRATION_2_3`) |
+| **Preferences** | Jetpack DataStore Preferences `1.1.4` | Reactive settings, pause style, re-check & re-open grace configs, guarded app map |
+| **System Integration** | `AccessibilityService`, `BroadcastReceiver`, `NotificationCompat` | Event-driven detection, native chronometer status bar updates, launcher-excluded tracking |
+| **Testing** | JUnit 4 (`4.13.2`) + `kotlinx-coroutines-test` (`1.10.2`) | Fast pure-JVM tests for interception, limits, analytics, formatting, cooldown & DataStore |
+| **Build** | Gradle `8.14` Wrapper · AGP `8.9.1` · JDK `21` | `minSdk = 26`, `targetSdk = 35`, `compileSdk = 36` |
+
+---
+
+## Permissions Explained
+
+**onesec** does not declare `INTERNET`—no telemetry, no cloud sync, no ads.
+
+| Permission | Requirement | Purpose |
+| :--- | :--- | :--- |
+| **Accessibility Service** (`BIND_ACCESSIBILITY_SERVICE`) | Required | Receives foreground package changes (`TYPE_WINDOW_STATE_CHANGED`) to pause guarded apps and track limit budgets. `canRetrieveWindowContent` is explicitly `false`. |
+| **Display over other apps** (`SYSTEM_ALERT_WINDOW`) | Required | Allows launching the full-screen `InterceptionActivity` and `BlockedActivity` over a target app on Android 10+. |
+| **Notifications** (`POST_NOTIFICATIONS`, Android 13+) | Optional | Displays the persistent live status notification (today's screen time & remaining active limit time). |
+| **Unrestricted Battery** | Optional | Prevents aggressive OEM battery savers from killing the Accessibility Service in the background. |
 
 ---
 
 ## Design Ethos
 
-- **Charcoal & Alabaster**: `#101010` obsidian canvas, `#171717` charcoal surfaces, `1dp` hairline borders (`#2B2B28`), warm alabaster ink (`#EDEAE4`), and sparse warm champagne accents (`#C8B898`).
-- **Editorial Typography**: *Instrument Serif Italic* reserved strictly for the `onesec` wordmark, ritual screens, and countdowns, paired with *Inter* (tabular numerals) for everyday UI clarity.
-- **Zero Naked Material 3**: Every component, icon, chart, and wheel picker is hand-crafted directly on `androidx.compose.foundation`.
+| Token | Hex | Role |
+| :--- | :--- | :--- |
+| **Canvas (Obsidian)** | `#101010` | Primary screen backdrop & adaptive icon background |
+| **Surface (Charcoal)** | `#171717` | Cards, panels, bottom bar |
+| **Elevated Surface** | `#1F1F1E` | Modals, cooldown sheets, raised controls |
+| **Hairline Border** | `#2B2B28` | `1dp` architectural dividers (no heavy drop shadows) |
+| **Primary Ink (Alabaster)** | `#EDEAE4` | Primary typography & high-contrast actions |
+| **Secondary / Tertiary Ink** | `#8F8B83` / `#5C5953` | Captions, metadata, subtle labels |
+| **Accent (Champagne)** | `#C8B898` | Active indicators, curves, focus borders & brand mark |
+| **Destructive (Muted Rust)** | `#B86B5E` | Exceeded limits & removal confirmations |
+
+Typography pairs **Inter** (Regular, Medium, SemiBold with tabular `tnum` numerals) for crisp functional UI with **Instrument Serif Italic** reserved strictly for the `onesec` brand wordmark, pause ritual centerpiece, and cooldown countdowns.
 
 ---
 
@@ -73,22 +143,30 @@
 
 ### Prerequisites
 - **JDK 21** (`/usr/lib/jvm/java-21-openjdk`)
-- **Android SDK** (`compileSdk 36`, `targetSdk 35`, `minSdk 26`)
+- **Android SDK** (`compileSdk 36`, `minSdk 26`)
 
-### Build & Test
+### Build, Test & Install
 ```bash
 export JAVA_HOME=/usr/lib/jvm/java-21-openjdk
 export ANDROID_HOME=/home/matt-anis/Android/Sdk
 
+# Run pure-JVM unit tests
 ./gradlew testDebugUnitTest
+
+# Assemble debug APK
 ./gradlew assembleDebug
+
+# Install onto a connected device via ADB
+adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
+
+> **Android 13+ Sideloaded APK Note**: On Android 13+ devices (including Realme/ColorOS), if Accessibility Service is greyed out after sideloading, open **App info → ⋮ (top right) → Allow restricted settings** first, then enable **onesec Pause Guard** in Accessibility settings.
 
 ---
 
-## Project Governance & Docs
+## Project Governance & Documentation
 
 - [`AGENTS.md`](AGENTS.md) — Architecture, design rules, toolchain, git/PR workflow, and session handoff protocol
 - [`docs/HANDOFF.md`](docs/HANDOFF.md) — Live session-to-session relay ledger
 - [`docs/ROADMAP.md`](docs/ROADMAP.md) — Feature milestones and branch plan
-- [`docs/DECISIONS.md`](docs/DECISIONS.md) — Architecture Decision Records
+- [`docs/DECISIONS.md`](docs/DECISIONS.md) — Architecture Decision Records (ADRs)
