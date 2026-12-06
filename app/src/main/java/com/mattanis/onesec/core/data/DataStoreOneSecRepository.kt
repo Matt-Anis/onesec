@@ -43,6 +43,7 @@ class DataStoreOneSecRepository(
             animationStyle = PauseAnimationStyle.fromRaw(prefs[KEY_PAUSE_ANIMATION_STYLE]),
             showAttemptsOnPause = prefs[KEY_SHOW_ATTEMPTS_ON_PAUSE] ?: true,
             showSecondsOnPause = prefs[KEY_SHOW_SECONDS_ON_PAUSE] ?: false,
+            hasCompletedOnboarding = prefs[KEY_HAS_COMPLETED_ONBOARDING] ?: false,
         )
         val guardedApps = GuardedAppCodec.decode(prefs[KEY_GUARDED_APPS].orEmpty())
         val stats = InterceptionStats(
@@ -116,6 +117,12 @@ class DataStoreOneSecRepository(
         }
     }
 
+    override suspend fun setHasCompletedOnboarding(completed: Boolean) {
+        dataStore.edit { prefs ->
+            prefs[KEY_HAS_COMPLETED_ONBOARDING] = completed
+        }
+    }
+
     override suspend fun setAppGuarded(packageName: String, guarded: Boolean) {
         val trimmed = packageName.trim()
         if (trimmed.isEmpty()) return
@@ -184,6 +191,7 @@ class DataStoreOneSecRepository(
         val KEY_PAUSE_ANIMATION_STYLE = stringPreferencesKey("pause_animation_style")
         val KEY_SHOW_ATTEMPTS_ON_PAUSE = booleanPreferencesKey("show_attempts_on_pause")
         val KEY_SHOW_SECONDS_ON_PAUSE = booleanPreferencesKey("show_seconds_on_pause")
+        val KEY_HAS_COMPLETED_ONBOARDING = booleanPreferencesKey("has_completed_onboarding")
         val KEY_GUARDED_APPS = stringSetPreferencesKey("guarded_apps")
         val KEY_MINDFUL_EXITS = intPreferencesKey("stats_mindful_exits")
         val KEY_CONTINUED_SESSIONS = intPreferencesKey("stats_continued_sessions")

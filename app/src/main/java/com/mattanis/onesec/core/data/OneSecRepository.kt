@@ -17,6 +17,7 @@ interface OneSecRepository {
     suspend fun setPauseAnimationStyle(style: PauseAnimationStyle)
     suspend fun setShowAttemptsOnPause(show: Boolean)
     suspend fun setShowSecondsOnPause(show: Boolean)
+    suspend fun setHasCompletedOnboarding(completed: Boolean)
     suspend fun setAppGuarded(packageName: String, guarded: Boolean)
     suspend fun setAppCustomDelay(packageName: String, customDelaySeconds: Int?)
     suspend fun recordMindfulExit()

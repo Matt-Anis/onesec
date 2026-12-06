@@ -29,6 +29,7 @@ data class PauseSettings(
     val animationStyle: PauseAnimationStyle = PauseAnimationStyle.LIQUID,
     val showAttemptsOnPause: Boolean = true,
     val showSecondsOnPause: Boolean = false,
+    val hasCompletedOnboarding: Boolean = false,
 ) {
     companion object {
         const val DEFAULT_GLOBAL_DELAY_SECONDS: Int = 30
