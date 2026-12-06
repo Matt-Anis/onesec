@@ -1,6 +1,7 @@
 package com.mattanis.onesec.service
 
 import android.annotation.SuppressLint
+import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -34,9 +35,16 @@ class StatusNotificationController(
         channelCreated = true
     }
 
-    @SuppressLint("MissingPermission")
-    fun update(content: StatusNotificationContent) {
-        if (!PermissionStatusProvider.isNotificationsGranted(context)) return
+    fun buildMinimalServiceNotification(guardingEnabled: Boolean): Notification =
+        buildNotification(
+            StatusNotificationContent(
+                title = "onesec",
+                text = if (guardingEnabled) "Guard active" else "Guard paused",
+                chronometerMode = ChronometerMode.NONE,
+            ),
+        )
+
+    fun buildNotification(content: StatusNotificationContent): Notification {
         ensureChannel()
 
         val openAppIntent = Intent(context, MainActivity::class.java).apply {
@@ -104,8 +112,23 @@ class StatusNotificationController(
             builder.setProgress(0, 0, false)
         }
 
+        return builder.build()
+    }
+
+    @SuppressLint("MissingPermission")
+    fun update(content: StatusNotificationContent) {
+        if (!PermissionStatusProvider.isNotificationsGranted(context)) return
+        val notification = buildNotification(content)
         runCatching {
-            NotificationManagerCompat.from(context).notify(NOTIFICATION_ID, builder.build())
+            NotificationManagerCompat.from(context).notify(NOTIFICATION_ID, notification)
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    fun updateNotification(notification: Notification) {
+        if (!PermissionStatusProvider.isNotificationsGranted(context)) return
+        runCatching {
+            NotificationManagerCompat.from(context).notify(NOTIFICATION_ID, notification)
         }
     }
 
