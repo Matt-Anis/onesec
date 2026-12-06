@@ -56,6 +56,7 @@ class OneSecMonitorService : Service() {
     private var sessionTimerJob: Job? = null
     private var limitTimerJob: Job? = null
     private var notificationTickerJob: Job? = null
+    private lateinit var overlayController: OneSecOverlayController
     private var launcherPackages: Set<String> = emptySet()
     private val appLabelCache = HashMap<String, String>()
     private val loadingLabels = HashSet<String>()
@@ -73,6 +74,7 @@ class OneSecMonitorService : Service() {
                     sessionTimerJob?.cancel()
                     limitTimerJob?.cancel()
                     notificationTickerJob?.cancel()
+                    dismissOverlayIfAny(notifyInterceptionDismissed = true)
                     flushUsageSession(app.usageTracker.stopCurrentSession())
                     app.interceptionEngine.onScreenOff(latestState.settings.resetCooldownOnScreenOff)
                     refreshStatusNotification(scheduleTicker = false)
@@ -109,6 +111,7 @@ class OneSecMonitorService : Service() {
         isRunning = true
 
         val app = OneSecApp.from(this)
+        overlayController = OneSecOverlayController(this)
         launcherPackages = AndroidInstalledAppsProvider.resolveHomeLauncherPackages(this)
         lastProcessedEventTsMs = System.currentTimeMillis() - STARTUP_LOOKBACK_MS
 
@@ -211,6 +214,9 @@ class OneSecMonitorService : Service() {
         sessionTimerJob?.cancel()
         limitTimerJob?.cancel()
         notificationTickerJob?.cancel()
+        if (::overlayController.isInitialized) {
+            dismissOverlayIfAny(notifyInterceptionDismissed = true)
+        }
         val app = OneSecApp.from(this)
         flushUsageSession(app.usageTracker.stopCurrentSession())
         if (systemReceiverRegistered) {
@@ -333,8 +339,21 @@ class OneSecMonitorService : Service() {
     ) {
         val app = OneSecApp.from(this)
 
+        // If our overlay is already covering this app, ignore duplicate resume events from it
+        // so we don't start usage tracking or disturb the active pause/block screen.
+        if (overlayController.isShowingFor(targetPackage)) {
+            return
+        }
+
+        // If user navigated away (e.g. swiped Home or switched apps) while an overlay was up,
+        // dismiss the overlay cleanly so it never lingers over another app or the launcher.
+        if (overlayController.isShowing && overlayController.activeTargetPackage != targetPackage) {
+            dismissOverlayIfAny(notifyInterceptionDismissed = true)
+        }
+
         // Entering our own UI (OneSec settings, waiting screen, or block screen) pauses app usage tracking
         if (targetPackage == packageName) {
+            lastBlockedPackage = null
             limitTimerJob?.cancel()
             flushUsageSession(app.usageTracker.stopCurrentSession())
             return
@@ -371,6 +390,7 @@ class OneSecMonitorService : Service() {
 
         // Home screen / launcher pauses active app usage tracking so idle launcher time doesn't inflate screen time
         if (targetPackage in launcherPackages) {
+            lastBlockedPackage = null
             limitTimerJob?.cancel()
             flushUsageSession(app.usageTracker.stopCurrentSession())
             return
@@ -380,6 +400,15 @@ class OneSecMonitorService : Service() {
         val completed = app.usageTracker.onAppEntered(targetPackage)
         flushUsageSession(completed)
         scheduleLimitCheck(targetPackage, limitCheck)
+    }
+
+    private fun dismissOverlayIfAny(notifyInterceptionDismissed: Boolean) {
+        val prevPkg = overlayController.activeTargetPackage
+        val wasInterception = overlayController.activeMode == OneSecOverlayController.Mode.INTERCEPTION
+        overlayController.dismiss()
+        if (notifyInterceptionDismissed && wasInterception && prevPkg != null) {
+            OneSecApp.from(this).interceptionEngine.onInterceptionDismissed(prevPkg)
+        }
     }
 
     private fun refreshStatusNotification(scheduleTicker: Boolean = true) {
@@ -537,15 +566,28 @@ class OneSecMonitorService : Service() {
             )
         }
 
-        val intent = BlockContract.createBlockedIntent(
-            context = this,
+        val shownOverlay = overlayController.showBlocked(
             group = group,
             targetPackage = targetPackage,
             usedMs = check.usedMs,
             limitMs = check.limitMs,
             resetsAtMs = check.resetsAtMs,
+            onReturnHome = {
+                lastBlockedPackage = null
+                refreshStatusNotification()
+            },
         )
-        runCatching { startActivity(intent) }
+        if (!shownOverlay) {
+            val intent = BlockContract.createBlockedIntent(
+                context = this,
+                group = group,
+                targetPackage = targetPackage,
+                usedMs = check.usedMs,
+                limitMs = check.limitMs,
+                resetsAtMs = check.resetsAtMs,
+            )
+            runCatching { startActivity(intent) }
+        }
     }
 
     private fun flushUsageSession(completed: CompletedUsageSession?) {
@@ -583,7 +625,25 @@ class OneSecMonitorService : Service() {
     }
 
     private fun launchInterception(decision: InterceptionDecision.Intercept) {
-        val engine = OneSecApp.from(this).interceptionEngine
+        val app = OneSecApp.from(this)
+        val shownOverlay = overlayController.showInterception(
+            targetPackage = decision.packageName,
+            delaySeconds = decision.delaySeconds,
+            onContinued = {
+                val completed = app.usageTracker.onAppEntered(decision.packageName)
+                flushUsageSession(completed)
+                rearmLimitTimerForCurrentApp()
+                refreshStatusNotification()
+            },
+            onLeft = {
+                limitTimerJob?.cancel()
+                flushUsageSession(app.usageTracker.stopCurrentSession())
+                refreshStatusNotification()
+            },
+        )
+        if (shownOverlay) return
+
+        val engine = app.interceptionEngine
         val intent = InterceptionContract.createInterceptIntent(
             context = this,
             targetPackage = decision.packageName,
@@ -616,7 +676,7 @@ class OneSecMonitorService : Service() {
         var isRunning: Boolean = false
             private set
 
-        private const val ACTIVE_POLL_INTERVAL_MS: Long = 450L
+        private const val ACTIVE_POLL_INTERVAL_MS: Long = 350L
         private const val IDLE_POLL_INTERVAL_MS: Long = 1_000L
         private const val STARTUP_LOOKBACK_MS: Long = 3_000L
         private const val WAKE_LOOKBACK_MS: Long = 8_000L
