@@ -1,8 +1,10 @@
 package com.mattanis.onesec
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color as AndroidColor
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -49,6 +51,8 @@ import com.mattanis.onesec.feature.apppicker.AppPickerScreen
 import com.mattanis.onesec.feature.home.HomeScreen
 import com.mattanis.onesec.feature.limits.LimitGroupEditorScreen
 import com.mattanis.onesec.feature.limits.LimitsScreen
+import com.mattanis.onesec.feature.onboarding.GuidedTourCatalog
+import com.mattanis.onesec.feature.onboarding.GuidedTourScreen
 import com.mattanis.onesec.feature.onboarding.PermissionsScreen
 import com.mattanis.onesec.feature.settings.PauseScreenSettingsScreen
 import com.mattanis.onesec.feature.settings.SettingsScreen
@@ -67,6 +71,7 @@ private sealed interface DetailScreen {
     data object AppPicker : DetailScreen
     data object Permissions : DetailScreen
     data object PauseScreenSettings : DetailScreen
+    data class GuidedTour(val isFirstLaunch: Boolean) : DetailScreen
     data class LimitGroupEditor(val existingGroup: LimitGroup?) : DetailScreen
 }
 
@@ -79,6 +84,9 @@ class MainActivity : ComponentActivity() {
         )
 
         val app = OneSecApp.from(this)
+        val appVersionLabel = runCatching {
+            packageManager.getPackageInfo(packageName, 0).versionName.orEmpty()
+        }.getOrDefault("")
         val navItems = listOf(
             OneSecNavItem(MainTab.Guard, "Guard", OneSecIconType.Guard),
             OneSecNavItem(MainTab.Limits, "Limits", OneSecIconType.Limits),
@@ -87,7 +95,8 @@ class MainActivity : ComponentActivity() {
         )
 
         setContent {
-            val state by app.repository.state.collectAsState(initial = OneSecState())
+            val loadedState by app.repository.state.collectAsState(initial = null)
+            val state = loadedState ?: OneSecState()
             val allEvents by app.analyticsRepository.observeAllEvents().collectAsState(initial = emptyList())
             val limitGroups by app.limitRepository.observeGroups().collectAsState(initial = emptyList())
             val usageSessions by app.limitRepository.observeUsageSessions().collectAsState(initial = emptyList())
@@ -101,9 +110,20 @@ class MainActivity : ComponentActivity() {
 
             var selectedTab by remember { mutableStateOf(MainTab.Guard) }
             var activeDetail by remember { mutableStateOf<DetailScreen?>(null) }
+            var didEvaluateFirstLaunchTour by remember { mutableStateOf(false) }
             var permissionStatus by remember { mutableStateOf(PermissionStatusProvider.check(this)) }
             var resumeTimestampMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
             var openedSettingsFallback by remember { mutableStateOf(false) }
+
+            LaunchedEffect(loadedState) {
+                val resolved = loadedState ?: return@LaunchedEffect
+                if (!didEvaluateFirstLaunchTour) {
+                    didEvaluateFirstLaunchTour = true
+                    if (!resolved.settings.hasCompletedOnboarding) {
+                        activeDetail = DetailScreen.GuidedTour(isFirstLaunch = true)
+                    }
+                }
+            }
 
             val notificationPermissionLauncher = rememberLauncherForActivityResult(
                 contract = ActivityResultContracts.RequestPermission(),
@@ -143,8 +163,15 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
-            LaunchedEffect(state.settings.persistentNotificationEnabled, permissionStatus.allCorePermissionsGranted) {
+            LaunchedEffect(
+                loadedState,
+                state.settings.persistentNotificationEnabled,
+                permissionStatus.allCorePermissionsGranted,
+                activeDetail,
+            ) {
                 if (
+                    loadedState != null &&
+                    activeDetail !is DetailScreen.GuidedTour &&
                     !hasPromptedNotificationPermission &&
                     state.settings.persistentNotificationEnabled &&
                     permissionStatus.allCorePermissionsGranted &&
@@ -269,6 +296,29 @@ class MainActivity : ComponentActivity() {
                                 onBack = { activeDetail = null },
                             )
 
+                            is DetailScreen.GuidedTour -> GuidedTourScreen(
+                                isFirstLaunch = detail.isFirstLaunch,
+                                permissionStatus = permissionStatus,
+                                onSkip = {
+                                    if (detail.isFirstLaunch) {
+                                        scope.launch { app.repository.setHasCompletedOnboarding(true) }
+                                    }
+                                    activeDetail = null
+                                },
+                                onFinish = {
+                                    if (detail.isFirstLaunch) {
+                                        scope.launch { app.repository.setHasCompletedOnboarding(true) }
+                                    }
+                                    activeDetail = null
+                                },
+                                onFinishAndSetupPermissions = {
+                                    if (detail.isFirstLaunch) {
+                                        scope.launch { app.repository.setHasCompletedOnboarding(true) }
+                                    }
+                                    activeDetail = DetailScreen.Permissions
+                                },
+                            )
+
                             is DetailScreen.LimitGroupEditor -> LimitGroupEditorScreen(
                                 existingGroup = detail.existingGroup,
                                 installedAppsProvider = app.installedAppsProvider,
@@ -362,6 +412,7 @@ class MainActivity : ComponentActivity() {
                                                     blockEvents.isNotEmpty() ||
                                                     usageSessions.isNotEmpty() ||
                                                     phoneUnlocks.isNotEmpty(),
+                                                appVersionLabel = appVersionLabel,
                                                 onToggleGuarding = { enabled ->
                                                     scope.launch { app.repository.setGuardingEnabled(enabled) }
                                                 },
@@ -394,6 +445,18 @@ class MainActivity : ComponentActivity() {
                                                     activeDetail = DetailScreen.PauseScreenSettings
                                                 },
                                                 onOpenPermissions = { activeDetail = DetailScreen.Permissions },
+                                                onOpenGuidedTour = {
+                                                    activeDetail = DetailScreen.GuidedTour(isFirstLaunch = false)
+                                                },
+                                                onReportIssue = {
+                                                    val issueIntent = Intent(
+                                                        Intent.ACTION_VIEW,
+                                                        Uri.parse(GuidedTourCatalog.GITHUB_NEW_ISSUE_URL),
+                                                    ).apply {
+                                                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                                    }
+                                                    runCatching { startActivity(issueIntent) }
+                                                },
                                                 onClearAnalytics = {
                                                     scope.launch {
                                                         app.analyticsRepository.clearAll()

@@ -4,9 +4,9 @@
 
 ## Current Snapshot
 
-- **Last Updated**: 2026-12-05
-- **Last Feature Merge on `main`**: PR #38 (`chore/ci-versioning-and-release`)
-- **Build Health**: **GREEN** — `./gradlew testDebugUnitTest assembleDebug assembleRelease` passes (minified `app-release.apk` = 1.5 MB) + Python SemVer script unit tests pass
+- **Last Updated**: 2026-12-06
+- **Last Feature Merge on `main`**: PR #39 (`feat/guided-tour-and-help`)
+- **Build Health**: **GREEN** — `./gradlew testDebugUnitTest assembleDebug assembleRelease` passes + CI/Release workflows active on `main` (v0.2.0 released; merging PR #39 auto-releases v0.3.0)
 - **Completed Milestones**: M0–M7 + Active Re-Trigger + Room Analytics v3 (Guard + Limits + Phone Unlocks & Screen Time) + Liquid/Ink Pause Screen Customization + App-Blocking Limit Groups + Session Re-check Toggle & Re-open Grace Interval + Persistent Live Usage/Limit Notification
 - **Verified Toolchain**:
   - `ANDROID_HOME=/home/matt-anis/Android/Sdk` (platforms: `android-34`, `android-36`, `android-36.1`; build-tools up to `37.0.0`; licenses accepted)
@@ -61,7 +61,8 @@
   - **PR #35** (`feat/custom-app-icon`): Added custom adaptive launcher icon (`#101010` obsidian canvas + `#C8B898` champagne foreground + `#FFFFFF` Android 13+ monochrome themed layer) and updated `ic_notification_onesec` + champagne notification tint from `docs/assets/icon.svg`.
   - **PR #36** (`docs/readme-screenshots`, `8f97701`): Captured 6 full-resolution device screenshots into `docs/screenshots/` and added a 3×2 showcase gallery to `README.md`.
   - **PR #37** (`docs/readme-polish-and-icon-path`, `abf98ba`): Moved `icon.svg` to `docs/assets/icon.svg` and expanded `README.md` with charcoal-themed badges, options table, architecture & how-it-works guide, tech stack & permissions tables.
-  - **PR #38** (`chore/ci-versioning-and-release`): Added dynamic tag/property SemVer versioning (`version.properties` + `app/build.gradle.kts`), ProGuard rules + verified 1.5 MB R8 `assembleRelease` build, `scripts/compute_next_version.py` (+ `unittest` suite) detecting major/minor/patch/skip from PR labels, Conventional Commit titles & `BREAKING CHANGE:`, `.github/workflows/ci.yml` PR gate, and `.github/workflows/release.yml` automated APK release workflow.
+  - **PR #38** (`chore/ci-versioning-and-release`, `23ef7d5`): Added dynamic tag/property SemVer versioning (`version.properties` + `app/build.gradle.kts`), ProGuard rules + verified 1.5 MB R8 `assembleRelease` build, `scripts/compute_next_version.py` (+ `unittest` suite) detecting major/minor/patch/skip from PR labels, Conventional Commit titles & `BREAKING CHANGE:`, `.github/workflows/ci.yml` PR gate, `.github/workflows/release.yml` automated APK release workflow (published initial `v0.2.0`), and enabled `main` branch protection.
+  - **PR #39** (`feat/guided-tour-and-help`): Added first-launch skippable 6-step editorial Guided Tour (`GuidedTourModel`, `GuidedTourScreen` with `HorizontalPager` & custom Canvas/Compose visuals, `hasCompletedOnboarding` in DataStore with zero-flash nullable state loading) and a **Help & Support** section in `SettingsScreen` (replay Guided tour, Report an issue on GitHub, dynamic app version footer).
 
 ---
 

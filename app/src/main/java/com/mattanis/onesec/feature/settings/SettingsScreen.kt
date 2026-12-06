@@ -37,6 +37,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.mattanis.onesec.core.designsystem.component.OneSecDurationSelector
 import com.mattanis.onesec.core.designsystem.component.OneSecHairline
@@ -59,6 +60,7 @@ fun SettingsScreen(
     state: OneSecState,
     permissionStatus: PermissionStatus,
     hasAnalyticsHistory: Boolean,
+    appVersionLabel: String,
     onToggleGuarding: (Boolean) -> Unit,
     onGlobalDelayChange: (Int) -> Unit,
     onSessionRecheckEnabledChange: (Boolean) -> Unit,
@@ -69,6 +71,8 @@ fun SettingsScreen(
     onRequestNotificationPermission: () -> Unit,
     onOpenPauseScreenSettings: () -> Unit,
     onOpenPermissions: () -> Unit,
+    onOpenGuidedTour: () -> Unit,
+    onReportIssue: () -> Unit,
     onClearAnalytics: () -> Unit,
 ) {
     val colors = OneSecTheme.colors
@@ -355,6 +359,44 @@ fun SettingsScreen(
                         }
                     }
                 }
+            }
+
+            // 6. Help & support
+            Column(verticalArrangement = Arrangement.spacedBy(spacing.sm)) {
+                OneSecText(
+                    text = "HELP & SUPPORT",
+                    style = typography.label,
+                    color = colors.inkTertiary,
+                )
+                OneSecSurface(contentPadding = PaddingValues(0.dp)) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        SettingsActionRow(
+                            label = "Guided tour",
+                            trailingLabel = "Walkthrough",
+                            highlightTrailing = false,
+                            onClick = onOpenGuidedTour,
+                        )
+                        OneSecHairline(
+                            modifier = Modifier.padding(horizontal = spacing.cardPadding),
+                        )
+                        SettingsActionRow(
+                            label = "Report an issue",
+                            trailingLabel = "GitHub",
+                            highlightTrailing = false,
+                            onClick = onReportIssue,
+                        )
+                    }
+                }
+            }
+
+            if (appVersionLabel.isNotBlank()) {
+                OneSecText(
+                    text = "onesec · v$appVersionLabel",
+                    style = typography.caption,
+                    color = colors.inkTertiary,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth(),
+                )
             }
 
             Spacer(modifier = Modifier.height(spacing.xs))
