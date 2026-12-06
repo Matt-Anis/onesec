@@ -119,3 +119,12 @@ Concise log of key technical and product decisions so future sessions understand
   2. Use SemVer git tags (`vX.Y.Z`) as the canonical release version source (with `version.properties` as fallback floor and `versionCode = major * 10000 + minor * 100 + patch`), read automatically by `app/build.gradle.kts` or overridden via `-PversionName`/`-PversionCode`.
   3. Gate all PRs with `.github/workflows/ci.yml` (`testDebugUnitTest`, `assembleDebug`, `assembleRelease`, and SemVer script tests) and publish signed R8-minified APKs (`onesec-vX.Y.Z.apk` + `.sha256`) automatically on PR merge via `.github/workflows/release.yml` (using private keystore secrets when present, falling back cleanly to debug signing so APKs are always installable).
 - **Consequences**: Zero noisy "bump version" commits on `main`, full compatibility with `main` branch protection, and one-click installable APK releases attached to every feature/fix PR merge.
+
+---
+
+## ADR-013: First-Launch Skippable Guided Tour & Settings Help Section
+- **Date**: 2026-12-06
+- **Status**: Accepted
+- **Context**: As OneSec grew to encompass App Guard, liquid/ink pause rituals, periodic session re-checks, re-open grace, App-Blocking Limit Groups, 30s anti-bypass cooldowns, Insights, and a live chronometer notification, first-time users benefit from a calm, concise overview without feeling trapped in mandatory onboarding.
+- **Decision**: Add `hasCompletedOnboarding` in DataStore (loaded via nullable `collectAsState(initial = null)` in `MainActivity` to avoid first-frame flashes), auto-opening a 6-step swipeable `GuidedTourScreen` with bespoke charcoal visuals and an always-visible `Skip` / `Close` control. Surface replay access (`Guided tour`) and direct GitHub issue reporting (`https://github.com/Matt-Anis/onesec/issues/new`) plus a dynamic version footer under **Settings → Help & Support**.
+- **Consequences**: Immediate feature discoverability on first install, zero friction to skip, and self-serve replay & bug reporting anytime.

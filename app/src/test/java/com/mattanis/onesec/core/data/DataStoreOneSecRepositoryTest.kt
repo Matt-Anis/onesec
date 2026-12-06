@@ -47,6 +47,7 @@ class DataStoreOneSecRepositoryTest {
         assertEquals(PauseAnimationStyle.LIQUID, initial.settings.animationStyle)
         assertTrue(initial.settings.showAttemptsOnPause)
         assertFalse(initial.settings.showSecondsOnPause)
+        assertFalse(initial.settings.hasCompletedOnboarding)
         assertTrue(initial.guardedApps.isEmpty())
 
         repo.setGlobalDelaySeconds(45)
@@ -58,6 +59,7 @@ class DataStoreOneSecRepositoryTest {
         repo.setPauseAnimationStyle(PauseAnimationStyle.DRAW)
         repo.setShowAttemptsOnPause(false)
         repo.setShowSecondsOnPause(true)
+        repo.setHasCompletedOnboarding(true)
         repo.setAppGuarded("com.instagram.android", true)
         repo.setAppCustomDelay("com.instagram.android", 20)
         repo.recordMindfulExit()
@@ -74,6 +76,7 @@ class DataStoreOneSecRepositoryTest {
         assertEquals(PauseAnimationStyle.DRAW, updated.settings.animationStyle)
         assertFalse(updated.settings.showAttemptsOnPause)
         assertTrue(updated.settings.showSecondsOnPause)
+        assertTrue(updated.settings.hasCompletedOnboarding)
         assertEquals(20, updated.guardedApps["com.instagram.android"]?.customDelaySeconds)
         assertTrue(updated.guardedApps["com.instagram.android"]?.enabled == true)
         assertEquals(2, updated.stats.mindfulExits)
