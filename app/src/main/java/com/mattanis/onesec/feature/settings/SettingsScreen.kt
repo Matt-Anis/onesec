@@ -271,7 +271,7 @@ fun SettingsScreen(
                                 OneSecText(
                                     text = when {
                                         !state.settings.persistentNotificationEnabled ->
-                                            "Hidden from notification shade"
+                                            "Minimal status notification only"
                                         !permissionStatus.notificationsGranted ->
                                             "Allow notifications to display live status"
                                         else ->

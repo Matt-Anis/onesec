@@ -83,7 +83,7 @@ object GuidedTourCatalog {
             id = "permissions_ready",
             eyebrow = "QUICK SETUP",
             title = "Two permissions to begin",
-            description = "Accessibility detects only which app opened (never reads screen text or keystrokes), and Display over apps shows your pause screen immediately.",
+            description = "Usage access detects only which app opened (never reads screen text or keystrokes), and Display over apps shows your pause screen immediately.",
             highlights = listOf(
                 "Skip anytime and finish setup later from Guard or Settings",
                 "Replay this tour or open a GitHub issue anytime under Settings → Help",
