@@ -597,9 +597,9 @@ private fun TourVisualCard(
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     PermissionPreviewRow(
-                        title = "Accessibility Service",
-                        subtitle = "Detects guarded app launches only",
-                        granted = permissionStatus.accessibilityEnabled,
+                        title = "Usage access",
+                        subtitle = "Detects guarded app launches & tracks limits",
+                        granted = permissionStatus.usageAccessGranted,
                     )
                     OneSecHairline()
                     PermissionPreviewRow(

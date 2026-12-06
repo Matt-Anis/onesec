@@ -76,11 +76,12 @@ Every boundary in **onesec** is configurable without cluttering the interface:
 
 ## How It Works
 
-**onesec** is intentionally built with **zero internet permission** and **no background polling loops**—everything is event-driven and runs locally on-device.
+**onesec** is intentionally built with **zero internet permission** and **zero Accessibility Service requirement**—keeping sideloaded installs clean and free from Android's Restricted Settings Accessibility lock.
 
-### 1. Event-Driven Launch Interception & Usage Tracking
-- `OneSecAccessibilityService` subscribes strictly to `TYPE_WINDOW_STATE_CHANGED` with `canRetrieveWindowContent="false"`, so it only sees the foreground package name—never screen text, passwords, or keystrokes.
-- Transient system windows (keyboards/IMEs, `SystemUI`, permission controllers) are filtered out so typing or pulling down the notification shade never interrupts an active session.
+### 1. UsageStatsManager Launch Detection & Foreground Monitor
+- `OneSecMonitorService` runs as a lightweight `specialUse` foreground service (reusing your live status notification) and queries `UsageStatsManager.queryEvents()` on `Dispatchers.IO` only while the screen is interactive (`~450ms` interval, `< 0.2%` CPU, completely paused on `ACTION_SCREEN_OFF`).
+- `ForegroundAppEventResolver` parses `ACTIVITY_RESUMED` transitions monotonically while filtering out transient system windows (keyboards/IMEs, `SystemUI`, permission controllers), so typing or pulling down the notification shade never interrupts an active session.
+- `BootCompletedReceiver` automatically restarts `OneSecMonitorService` after device reboots or in-place app updates.
 - On every foreground app transition, the service evaluates rules in priority order:
   1. **Hard App Limits (`LimitEvaluationEngine`)** — Checks all enabled Limit Groups (clamping historical sessions + the live foreground session across clock-hour and midnight boundaries). If exceeded, launches `BlockedActivity` immediately and logs a `block_events` row.
   2. **Pause Guard (`InterceptionEngine`)** — Checks per-app `ApprovedSession(recheckExpiresAtMs, leftAtMs)` against the re-open grace interval and session re-check window. If a pause is required, launches `InterceptionActivity` (`singleInstance`, `excludeFromRecents`, Back-to-Home guarded).
@@ -103,7 +104,7 @@ Core state machines and analytics engines (`InterceptionEngine`, `LimitEvaluatio
 | **UI** | Jetpack Compose BOM `2025.04.01` (`foundation` + `ui`) | Deliberately **zero Material 3 dependency**; all components, Canvas icons, spline charts & 3D wheel pickers are bespoke in `core/designsystem` |
 | **Structured DB** | Room `2.7.0` (SQLite) + KSP `2.1.20-2.0.1` | Schema v3 (`interception_events`, `limit_groups`, `app_usage_sessions`, `block_events`, `phone_unlocks`) with explicit migrations (`MIGRATION_1_2`, `MIGRATION_2_3`) |
 | **Preferences** | Jetpack DataStore Preferences `1.1.4` | Reactive settings, pause style, re-check & re-open grace configs, guarded app map |
-| **System Integration** | `AccessibilityService`, `BroadcastReceiver`, `NotificationCompat` | Event-driven detection, native chronometer status bar updates, launcher-excluded tracking |
+| **System Integration** | `UsageStatsManager`, Foreground `Service`, `BroadcastReceiver`, `NotificationCompat` | Zero Accessibility Service, `BOOT_COMPLETED` auto-restart, native chronometer status bar updates, launcher-excluded tracking |
 | **Testing** | JUnit 4 (`4.13.2`) + `kotlinx-coroutines-test` (`1.10.2`) | Fast pure-JVM tests for interception, limits, analytics, formatting, cooldown & DataStore |
 | **Build** | Gradle `8.14` Wrapper · AGP `8.9.1` · JDK `21` | `minSdk = 26`, `targetSdk = 35`, `compileSdk = 36` |
 
@@ -115,10 +116,10 @@ Core state machines and analytics engines (`InterceptionEngine`, `LimitEvaluatio
 
 | Permission | Requirement | Purpose |
 | :--- | :--- | :--- |
-| **Accessibility Service** (`BIND_ACCESSIBILITY_SERVICE`) | Required | Receives foreground package changes (`TYPE_WINDOW_STATE_CHANGED`) to pause guarded apps and track limit budgets. `canRetrieveWindowContent` is explicitly `false`. |
+| **Usage access** (`PACKAGE_USAGE_STATS`) | Required | Detects foreground app launches (`ACTIVITY_RESUMED`) to pause guarded apps and track limit budgets without needing Accessibility Service. |
 | **Display over other apps** (`SYSTEM_ALERT_WINDOW`) | Required | Allows launching the full-screen `InterceptionActivity` and `BlockedActivity` over a target app on Android 10+. |
 | **Notifications** (`POST_NOTIFICATIONS`, Android 13+) | Optional | Displays the persistent live status notification (today's screen time & remaining active limit time). |
-| **Unrestricted Battery** | Optional | Prevents aggressive OEM battery savers from killing the Accessibility Service in the background. |
+| **Unrestricted Battery** | Optional | Prevents aggressive OEM battery savers from stopping the background monitor service. |
 
 ---
 
@@ -159,8 +160,6 @@ export ANDROID_HOME=/home/matt-anis/Android/Sdk
 # Install onto a connected device via ADB
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
-
-> **Android 13+ Sideloaded APK Note**: On Android 13+ devices (including Realme/ColorOS), if Accessibility Service is greyed out after sideloading, open **App info → ⋮ (top right) → Allow restricted settings** first, then enable **onesec Pause Guard** in Accessibility settings.
 
 ---
 

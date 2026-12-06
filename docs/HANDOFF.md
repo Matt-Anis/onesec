@@ -5,8 +5,8 @@
 ## Current Snapshot
 
 - **Last Updated**: 2026-12-06
-- **Last Feature Merge on `main`**: PR #39 (`feat/guided-tour-and-help`)
-- **Build Health**: **GREEN** — `./gradlew testDebugUnitTest assembleDebug assembleRelease` passes + CI/Release workflows active on `main` (v0.2.0 released; merging PR #39 auto-releases v0.3.0)
+- **Last Feature Merge on `main`**: PR #40 (`feat/usage-stats-foreground-monitor`)
+- **Build Health**: **GREEN** — `./gradlew testDebugUnitTest assembleDebug assembleRelease` passes + signed release keystore configured in GitHub Secrets (`v0.3.1` signed & published; merging PR #40 auto-releases `v0.4.0`)
 - **Completed Milestones**: M0–M7 + Active Re-Trigger + Room Analytics v3 (Guard + Limits + Phone Unlocks & Screen Time) + Liquid/Ink Pause Screen Customization + App-Blocking Limit Groups + Session Re-check Toggle & Re-open Grace Interval + Persistent Live Usage/Limit Notification
 - **Verified Toolchain**:
   - `ANDROID_HOME=/home/matt-anis/Android/Sdk` (platforms: `android-34`, `android-36`, `android-36.1`; build-tools up to `37.0.0`; licenses accepted)
@@ -62,7 +62,8 @@
   - **PR #36** (`docs/readme-screenshots`, `8f97701`): Captured 6 full-resolution device screenshots into `docs/screenshots/` and added a 3×2 showcase gallery to `README.md`.
   - **PR #37** (`docs/readme-polish-and-icon-path`, `abf98ba`): Moved `icon.svg` to `docs/assets/icon.svg` and expanded `README.md` with charcoal-themed badges, options table, architecture & how-it-works guide, tech stack & permissions tables.
   - **PR #38** (`chore/ci-versioning-and-release`, `23ef7d5`): Added dynamic tag/property SemVer versioning (`version.properties` + `app/build.gradle.kts`), ProGuard rules + verified 1.5 MB R8 `assembleRelease` build, `scripts/compute_next_version.py` (+ `unittest` suite) detecting major/minor/patch/skip from PR labels, Conventional Commit titles & `BREAKING CHANGE:`, `.github/workflows/ci.yml` PR gate, `.github/workflows/release.yml` automated APK release workflow (published initial `v0.2.0`), and enabled `main` branch protection.
-  - **PR #39** (`feat/guided-tour-and-help`): Added first-launch skippable 6-step editorial Guided Tour (`GuidedTourModel`, `GuidedTourScreen` with `HorizontalPager` & custom Canvas/Compose visuals, `hasCompletedOnboarding` in DataStore with zero-flash nullable state loading) and a **Help & Support** section in `SettingsScreen` (replay Guided tour, Report an issue on GitHub, dynamic app version footer).
+  - **PR #39** (`feat/guided-tour-and-help`, `cf7779e`): Added first-launch skippable 6-step editorial Guided Tour (`GuidedTourModel`, `GuidedTourScreen` with `HorizontalPager` & custom Canvas/Compose visuals, `hasCompletedOnboarding` in DataStore with zero-flash nullable state loading) and a **Help & Support** section in `SettingsScreen` (replay Guided tour, Report an issue on GitHub, dynamic app version footer). Auto-released `v0.3.0`; configured permanent release keystore in GitHub Secrets and published release-signed `v0.3.1`.
+  - **PR #40** (`feat/usage-stats-foreground-monitor`): Replaced `AccessibilityService` with `UsageStatsManager` (`PACKAGE_USAGE_STATS`) + `specialUse` foreground `OneSecMonitorService` (reusing live chronometer notification, pausing polling completely on `ACTION_SCREEN_OFF`), pure-Kotlin `ForegroundAppEventResolver` + unit tests, `BootCompletedReceiver` (`BOOT_COMPLETED` / `MY_PACKAGE_REPLACED`), and updated Permissions/Tour/README so sideloaded APKs avoid Android 13–15 Play Protect Accessibility fraud blocks and Restricted Settings locks.
 
 ---
 

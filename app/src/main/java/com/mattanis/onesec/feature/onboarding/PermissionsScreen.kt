@@ -29,7 +29,7 @@ import com.mattanis.onesec.service.PermissionStatus
 @Composable
 fun PermissionsScreen(
     status: PermissionStatus,
-    onOpenAccessibilitySettings: () -> Unit,
+    onOpenUsageAccessSettings: () -> Unit,
     onOpenOverlaySettings: () -> Unit,
     onOpenBatterySettings: () -> Unit,
     onRequestNotifications: () -> Unit,
@@ -66,12 +66,12 @@ fun PermissionsScreen(
 
             PermissionStepCard(
                 stepLabel = "01 · REQUIRED",
-                title = "Accessibility Service",
-                description = "Detects only which app opened. Never reads screen content or keystrokes.",
-                hint = "Under Downloaded apps → onesec Pause Guard.",
-                granted = status.accessibilityEnabled,
-                actionLabel = if (status.accessibilityEnabled) "Manage in Settings" else "Open Accessibility",
-                onAction = onOpenAccessibilitySettings,
+                title = "Usage access",
+                description = "Detects which app opened and tracks screen time locally. Never reads screen content or keystrokes.",
+                hint = "Find onesec and turn on Permit usage access.",
+                granted = status.usageAccessGranted,
+                actionLabel = if (status.usageAccessGranted) "Manage in Settings" else "Open Usage Access",
+                onAction = onOpenUsageAccessSettings,
             )
 
             PermissionStepCard(

@@ -1,52 +1,62 @@
 package com.mattanis.onesec.service
 
 import android.Manifest
-import android.content.ComponentName
+import android.app.AppOpsManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.PowerManager
+import android.os.Process
 import android.provider.Settings
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 
 data class PermissionStatus(
-    val accessibilityEnabled: Boolean,
+    val usageAccessGranted: Boolean,
     val overlayGranted: Boolean,
     val ignoringBatteryOptimizations: Boolean,
     val notificationsGranted: Boolean = true,
 ) {
     val allCorePermissionsGranted: Boolean
-        get() = accessibilityEnabled && overlayGranted
+        get() = usageAccessGranted && overlayGranted
 }
 
 object PermissionStatusProvider {
 
     fun check(context: Context): PermissionStatus = PermissionStatus(
-        accessibilityEnabled = isAccessibilityServiceEnabled(context),
+        usageAccessGranted = isUsageAccessGranted(context),
         overlayGranted = Settings.canDrawOverlays(context),
         ignoringBatteryOptimizations = isIgnoringBatteryOptimizations(context),
         notificationsGranted = isNotificationsGranted(context),
     )
 
-    fun isAccessibilityServiceEnabled(context: Context): Boolean {
-        val enabledServices = Settings.Secure.getString(
-            context.contentResolver,
-            Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES,
-        ) ?: return false
-
-        val expectedComponent = ComponentName(context, OneSecAccessibilityService::class.java)
-        val flattenedFull = expectedComponent.flattenToString()
-        val flattenedShort = expectedComponent.flattenToShortString()
-
-        return enabledServices
-            .split(':')
-            .any { entry ->
-                entry.equals(flattenedFull, ignoreCase = true) ||
-                    entry.equals(flattenedShort, ignoreCase = true)
-            }
+    fun isUsageAccessGranted(context: Context): Boolean {
+        val appOps = context.getSystemService(Context.APP_OPS_SERVICE) as? AppOpsManager
+            ?: return false
+        @Suppress("DEPRECATION")
+        val mode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            appOps.unsafeCheckOpNoThrow(
+                AppOpsManager.OPSTR_GET_USAGE_STATS,
+                Process.myUid(),
+                context.packageName,
+            )
+        } else {
+            appOps.checkOpNoThrow(
+                AppOpsManager.OPSTR_GET_USAGE_STATS,
+                Process.myUid(),
+                context.packageName,
+            )
+        }
+        return when (mode) {
+            AppOpsManager.MODE_ALLOWED -> true
+            AppOpsManager.MODE_DEFAULT -> ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.PACKAGE_USAGE_STATS,
+            ) == PackageManager.PERMISSION_GRANTED
+            else -> false
+        }
     }
 
     fun isIgnoringBatteryOptimizations(context: Context): Boolean {
@@ -68,10 +78,21 @@ object PermissionStatusProvider {
         return true
     }
 
-    fun accessibilitySettingsIntent(): Intent =
-        Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).apply {
+    fun usageAccessSettingsIntent(context: Context): Intent {
+        val scoped = Intent(
+            Settings.ACTION_USAGE_ACCESS_SETTINGS,
+            Uri.parse("package:${context.packageName}"),
+        ).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
+        return if (scoped.resolveActivity(context.packageManager) != null) {
+            scoped
+        } else {
+            Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+        }
+    }
 
     fun overlaySettingsIntent(context: Context): Intent =
         Intent(

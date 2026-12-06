@@ -158,7 +158,7 @@ fun HomeScreen(
 
                     val subline = when {
                         !permissionStatus.allCorePermissionsGranted ->
-                            "Grant Accessibility & display permissions so guarded apps pause automatically."
+                            "Grant Usage access & display permissions so guarded apps pause automatically."
                         !state.settings.guardingEnabled ->
                             "Re-enable anytime in Settings."
                         overview.attemptsLast24h > 0 ->

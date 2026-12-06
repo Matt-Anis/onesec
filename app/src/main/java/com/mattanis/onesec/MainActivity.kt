@@ -57,6 +57,7 @@ import com.mattanis.onesec.feature.onboarding.PermissionsScreen
 import com.mattanis.onesec.feature.settings.PauseScreenSettingsScreen
 import com.mattanis.onesec.feature.settings.SettingsScreen
 import com.mattanis.onesec.service.InterceptionContract
+import com.mattanis.onesec.service.OneSecMonitorService
 import com.mattanis.onesec.service.PermissionStatusProvider
 import kotlinx.coroutines.launch
 
@@ -84,6 +85,7 @@ class MainActivity : ComponentActivity() {
         )
 
         val app = OneSecApp.from(this)
+        OneSecMonitorService.ensureRunning(this)
         val appVersionLabel = runCatching {
             packageManager.getPackageInfo(packageName, 0).versionName.orEmpty()
         }.getOrDefault("")
@@ -194,6 +196,9 @@ class MainActivity : ComponentActivity() {
                 val observer = LifecycleEventObserver { _, event ->
                     if (event == Lifecycle.Event.ON_RESUME) {
                         permissionStatus = PermissionStatusProvider.check(this@MainActivity)
+                        if (permissionStatus.usageAccessGranted) {
+                            OneSecMonitorService.ensureRunning(this@MainActivity)
+                        }
                         resumeTimestampMs = System.currentTimeMillis()
                         app.requestNotificationRefresh()
                     }
@@ -250,9 +255,11 @@ class MainActivity : ComponentActivity() {
 
                             DetailScreen.Permissions -> PermissionsScreen(
                                 status = permissionStatus,
-                                onOpenAccessibilitySettings = {
+                                onOpenUsageAccessSettings = {
                                     runCatching {
-                                        startActivity(PermissionStatusProvider.accessibilitySettingsIntent())
+                                        startActivity(
+                                            PermissionStatusProvider.usageAccessSettingsIntent(this@MainActivity),
+                                        )
                                     }
                                 },
                                 onOpenOverlaySettings = {

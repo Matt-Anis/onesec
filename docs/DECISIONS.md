@@ -128,3 +128,12 @@ Concise log of key technical and product decisions so future sessions understand
 - **Context**: As OneSec grew to encompass App Guard, liquid/ink pause rituals, periodic session re-checks, re-open grace, App-Blocking Limit Groups, 30s anti-bypass cooldowns, Insights, and a live chronometer notification, first-time users benefit from a calm, concise overview without feeling trapped in mandatory onboarding.
 - **Decision**: Add `hasCompletedOnboarding` in DataStore (loaded via nullable `collectAsState(initial = null)` in `MainActivity` to avoid first-frame flashes), auto-opening a 6-step swipeable `GuidedTourScreen` with bespoke charcoal visuals and an always-visible `Skip` / `Close` control. Surface replay access (`Guided tour`) and direct GitHub issue reporting (`https://github.com/Matt-Anis/onesec/issues/new`) plus a dynamic version footer under **Settings → Help & Support**.
 - **Consequences**: Immediate feature discoverability on first install, zero friction to skip, and self-serve replay & bug reporting anytime.
+
+---
+
+## ADR-014: Replace `AccessibilityService` with `UsageStatsManager` Foreground Monitor (Supersedes ADR-002)
+- **Date**: 2026-12-06
+- **Status**: Accepted
+- **Context**: On Android 13–15, Google Play Protect's Enhanced Fraud Protection aggressively blocks sideloaded APKs that declare `BIND_ACCESSIBILITY_SERVICE`, and Android locks their Accessibility toggle behind hidden Restricted Settings even after installation.
+- **Decision**: Remove `OneSecAccessibilityService` and `BIND_ACCESSIBILITY_SERVICE` completely. Replace with `OneSecMonitorService` (`foregroundServiceType="specialUse"`, reusing the existing live chronometer status notification) polling `UsageStatsManager.queryEvents()` (`ACTIVITY_RESUMED`) on `Dispatchers.IO` via pure-Kotlin `ForegroundAppEventResolver` every `450ms` while interactive (`1000ms` when no rules active) and stopping completely on `ACTION_SCREEN_OFF`. Add `BootCompletedReceiver` (`BOOT_COMPLETED` / `MY_PACKAGE_REPLACED`) for automatic restart.
+- **Consequences**: Sideloaded GitHub Release APKs avoid Play Protect's Accessibility fraud shield and Android 13+ Restricted Settings lock; trade-off is ~0.3–0.5s launch detection latency instead of ~50ms, with negligible (<1%) daily battery impact.

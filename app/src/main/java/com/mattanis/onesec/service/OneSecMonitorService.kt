@@ -1,14 +1,19 @@
 package com.mattanis.onesec.service
 
-import android.accessibilityservice.AccessibilityService
+import android.app.Service
+import android.app.usage.UsageEvents
+import android.app.usage.UsageStatsManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.pm.ServiceInfo
 import android.os.Build
+import android.os.IBinder
 import android.os.PowerManager
-import android.view.accessibility.AccessibilityEvent
 import android.view.inputmethod.InputMethodManager
+import androidx.core.app.ServiceCompat
+import androidx.core.content.ContextCompat
 import com.mattanis.onesec.OneSecApp
 import com.mattanis.onesec.core.analytics.PhoneUsageCalculator
 import com.mattanis.onesec.core.data.AndroidInstalledAppsProvider
@@ -25,9 +30,11 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
-class OneSecAccessibilityService : AccessibilityService() {
+class OneSecMonitorService : Service() {
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
@@ -45,6 +52,7 @@ class OneSecAccessibilityService : AccessibilityService() {
 
     private var systemReceiverRegistered = false
     private var internalReceiverRegistered = false
+    private var pollJob: Job? = null
     private var sessionTimerJob: Job? = null
     private var limitTimerJob: Job? = null
     private var notificationTickerJob: Job? = null
@@ -52,14 +60,16 @@ class OneSecAccessibilityService : AccessibilityService() {
     private val appLabelCache = HashMap<String, String>()
     private val loadingLabels = HashSet<String>()
 
+    private var lastProcessedEventTsMs: Long = 0L
     private var lastBlockedPackage: String? = null
     private var lastBlockedAtMs: Long = 0L
 
     private val systemBroadcastReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
-            val app = OneSecApp.from(this@OneSecAccessibilityService)
+            val app = OneSecApp.from(this@OneSecMonitorService)
             when (intent?.action) {
                 Intent.ACTION_SCREEN_OFF -> {
+                    pollJob?.cancel()
                     sessionTimerJob?.cancel()
                     limitTimerJob?.cancel()
                     notificationTickerJob?.cancel()
@@ -69,6 +79,7 @@ class OneSecAccessibilityService : AccessibilityService() {
                 }
 
                 Intent.ACTION_SCREEN_ON -> {
+                    startPollingIfInteractive(initialLookbackMs = WAKE_LOOKBACK_MS)
                     refreshStatusNotification(scheduleTicker = true)
                 }
 
@@ -76,6 +87,7 @@ class OneSecAccessibilityService : AccessibilityService() {
                     app.appScope.launch {
                         app.limitRepository.recordPhoneUnlock()
                     }
+                    startPollingIfInteractive(initialLookbackMs = WAKE_LOOKBACK_MS)
                     refreshStatusNotification(scheduleTicker = true)
                 }
             }
@@ -85,17 +97,23 @@ class OneSecAccessibilityService : AccessibilityService() {
     private val internalBroadcastReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             if (intent?.action == StatusNotificationController.ACTION_NOTIFICATION_DISMISSED) {
-                if (latestState.settings.persistentNotificationEnabled) {
-                    refreshStatusNotification(scheduleTicker = true)
-                }
+                refreshStatusNotification(scheduleTicker = true)
             }
         }
     }
 
-    override fun onServiceConnected() {
-        super.onServiceConnected()
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onCreate() {
+        super.onCreate()
+        isRunning = true
+
         val app = OneSecApp.from(this)
         launcherPackages = AndroidInstalledAppsProvider.resolveHomeLauncherPackages(this)
+        lastProcessedEventTsMs = System.currentTimeMillis() - STARTUP_LOOKBACK_MS
+
+        promoteToForeground()
+
         serviceScope.launch {
             app.repository.state.collectLatest { state ->
                 latestState = state
@@ -142,6 +160,7 @@ class OneSecAccessibilityService : AccessibilityService() {
                 refreshStatusNotification()
             }
         }
+
         // ACTION_USER_PRESENT is broadcast by com.android.systemui (non-system UID), so Android 13+
         // requires RECEIVER_EXPORTED for system broadcasts to be delivered.
         if (!systemReceiverRegistered) {
@@ -168,19 +187,151 @@ class OneSecAccessibilityService : AccessibilityService() {
             }
             internalReceiverRegistered = true
         }
+
+        startPollingIfInteractive(initialLookbackMs = STARTUP_LOOKBACK_MS)
         refreshStatusNotification()
     }
 
-    override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-        if (event?.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
-        val targetPackage = event.packageName?.toString()?.trim().orEmpty()
-        if (targetPackage.isEmpty()) return
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        promoteToForeground()
+        if (!PermissionStatusProvider.isUsageAccessGranted(this)) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        if (pollJob?.isActive != true) {
+            startPollingIfInteractive(initialLookbackMs = WAKE_LOOKBACK_MS)
+        }
+        refreshStatusNotification()
+        return START_STICKY
+    }
 
+    override fun onDestroy() {
+        isRunning = false
+        pollJob?.cancel()
+        sessionTimerJob?.cancel()
+        limitTimerJob?.cancel()
+        notificationTickerJob?.cancel()
         val app = OneSecApp.from(this)
-        val transientPackages = buildTransientPackages()
+        flushUsageSession(app.usageTracker.stopCurrentSession())
+        if (systemReceiverRegistered) {
+            runCatching { unregisterReceiver(systemBroadcastReceiver) }
+            systemReceiverRegistered = false
+        }
+        if (internalReceiverRegistered) {
+            runCatching { unregisterReceiver(internalBroadcastReceiver) }
+            internalReceiverRegistered = false
+        }
+        serviceScope.cancel()
+        super.onDestroy()
+    }
 
-        // Transient overlays (keyboards, SystemUI, permission dialogs) never disturb tracking
-        if (targetPackage in transientPackages) return
+    private fun promoteToForeground() {
+        val app = OneSecApp.from(this)
+        val notification = app.statusNotificationController
+            .buildMinimalServiceNotification(latestState.settings.guardingEnabled)
+        val fgType = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+        } else {
+            0
+        }
+        runCatching {
+            ServiceCompat.startForeground(
+                this,
+                StatusNotificationController.NOTIFICATION_ID,
+                notification,
+                fgType,
+            )
+        }
+    }
+
+    private fun startPollingIfInteractive(initialLookbackMs: Long) {
+        pollJob?.cancel()
+        val powerManager = getSystemService(Context.POWER_SERVICE) as? PowerManager
+        if (powerManager != null && !powerManager.isInteractive) return
+
+        pollJob = serviceScope.launch {
+            val nowOnStart = System.currentTimeMillis()
+            if (nowOnStart - lastProcessedEventTsMs > initialLookbackMs) {
+                lastProcessedEventTsMs = nowOnStart - initialLookbackMs
+            }
+
+            while (isActive) {
+                val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager
+                if (pm != null && !pm.isInteractive) break
+
+                if (!PermissionStatusProvider.isUsageAccessGranted(this@OneSecMonitorService)) {
+                    delay(IDLE_POLL_INTERVAL_MS)
+                    continue
+                }
+
+                val transientPackages = buildTransientPackages()
+                val queryEnd = System.currentTimeMillis()
+                val queryStart = (lastProcessedEventTsMs - EVENT_OVERLAP_MS)
+                    .coerceAtLeast(queryEnd - MAX_QUERY_WINDOW_MS)
+
+                val pollResult = withContext(Dispatchers.IO) {
+                    queryLatestResumedPackage(
+                        startMs = queryStart,
+                        endMs = queryEnd,
+                        watermarkMs = lastProcessedEventTsMs,
+                        transientPackages = transientPackages,
+                    )
+                }
+
+                lastProcessedEventTsMs = pollResult.latestTimestampMs
+                val resumedPkg = pollResult.latestResumedPackage
+                if (resumedPkg != null) {
+                    handleForegroundPackage(resumedPkg, transientPackages)
+                }
+
+                val hasActiveRules = latestState.activeGuardedApps.isNotEmpty() ||
+                    latestGroups.any { it.enabled }
+                val intervalMs = if (hasActiveRules) ACTIVE_POLL_INTERVAL_MS else IDLE_POLL_INTERVAL_MS
+                delay(intervalMs)
+            }
+        }
+    }
+
+    private fun queryLatestResumedPackage(
+        startMs: Long,
+        endMs: Long,
+        watermarkMs: Long,
+        transientPackages: Set<String>,
+    ): ForegroundAppPollResult {
+        val usageStatsManager = getSystemService(Context.USAGE_STATS_SERVICE) as? UsageStatsManager
+            ?: return ForegroundAppPollResult(null, watermarkMs)
+
+        val events = runCatching { usageStatsManager.queryEvents(startMs, endMs) }.getOrNull()
+            ?: return ForegroundAppPollResult(null, watermarkMs)
+
+        val collected = ArrayList<UsageForegroundEvent>(8)
+        val reusableEvent = UsageEvents.Event()
+        while (events.hasNextEvent()) {
+            events.getNextEvent(reusableEvent)
+            if (reusableEvent.eventType == ForegroundAppEventResolver.EVENT_ACTIVITY_RESUMED) {
+                val pkg = reusableEvent.packageName ?: continue
+                collected.add(
+                    UsageForegroundEvent(
+                        packageName = pkg,
+                        eventType = reusableEvent.eventType,
+                        timestampMs = reusableEvent.timeStamp,
+                    ),
+                )
+            }
+        }
+
+        return ForegroundAppEventResolver.resolveLatestResumed(
+            events = collected,
+            lastProcessedTimestampMs = watermarkMs,
+            transientPackages = transientPackages,
+        )
+    }
+
+    private fun handleForegroundPackage(
+        targetPackage: String,
+        transientPackages: Set<String>,
+    ) {
+        val app = OneSecApp.from(this)
 
         // Entering our own UI (OneSec settings, waiting screen, or block screen) pauses app usage tracking
         if (targetPackage == packageName) {
@@ -231,32 +382,15 @@ class OneSecAccessibilityService : AccessibilityService() {
         scheduleLimitCheck(targetPackage, limitCheck)
     }
 
-    override fun onInterrupt() = Unit
-
-    override fun onDestroy() {
-        sessionTimerJob?.cancel()
-        limitTimerJob?.cancel()
-        notificationTickerJob?.cancel()
-        val app = OneSecApp.from(this)
-        flushUsageSession(app.usageTracker.stopCurrentSession())
-        app.statusNotificationController.cancel()
-        if (systemReceiverRegistered) {
-            runCatching { unregisterReceiver(systemBroadcastReceiver) }
-            systemReceiverRegistered = false
-        }
-        if (internalReceiverRegistered) {
-            runCatching { unregisterReceiver(internalBroadcastReceiver) }
-            internalReceiverRegistered = false
-        }
-        serviceScope.cancel()
-        super.onDestroy()
-    }
-
     private fun refreshStatusNotification(scheduleTicker: Boolean = true) {
         notificationTickerJob?.cancel()
         val app = OneSecApp.from(this)
+
         if (!latestState.settings.persistentNotificationEnabled) {
-            app.statusNotificationController.cancel()
+            // Foreground service must keep a valid notification; fall back to a minimal quiet status.
+            val minimal = app.statusNotificationController
+                .buildMinimalServiceNotification(latestState.settings.guardingEnabled)
+            app.statusNotificationController.updateNotification(minimal)
             return
         }
 
@@ -366,7 +500,7 @@ class OneSecAccessibilityService : AccessibilityService() {
             val powerManager = getSystemService(Context.POWER_SERVICE) as? PowerManager
             if (powerManager != null && !powerManager.isInteractive) return@launch
 
-            val app = OneSecApp.from(this@OneSecAccessibilityService)
+            val app = OneSecApp.from(this@OneSecMonitorService)
             val live = app.usageTracker.currentSession()
             if (live?.packageName != packageName) return@launch
 
@@ -436,7 +570,7 @@ class OneSecAccessibilityService : AccessibilityService() {
             val powerManager = getSystemService(Context.POWER_SERVICE) as? PowerManager
             if (powerManager != null && !powerManager.isInteractive) return@launch
 
-            val app = OneSecApp.from(this@OneSecAccessibilityService)
+            val app = OneSecApp.from(this@OneSecMonitorService)
             val decision = app.interceptionEngine
                 .onSessionWindowExpired(window.packageName, latestState)
 
@@ -477,7 +611,26 @@ class OneSecAccessibilityService : AccessibilityService() {
         }
     }
 
-    private companion object {
-        const val BLOCK_DEBOUNCE_MS: Long = 1_500L
+    companion object {
+        @Volatile
+        var isRunning: Boolean = false
+            private set
+
+        private const val ACTIVE_POLL_INTERVAL_MS: Long = 450L
+        private const val IDLE_POLL_INTERVAL_MS: Long = 1_000L
+        private const val STARTUP_LOOKBACK_MS: Long = 3_000L
+        private const val WAKE_LOOKBACK_MS: Long = 8_000L
+        private const val EVENT_OVERLAP_MS: Long = 1_000L
+        private const val MAX_QUERY_WINDOW_MS: Long = 10_000L
+        private const val BLOCK_DEBOUNCE_MS: Long = 1_500L
+
+        fun ensureRunning(context: Context) {
+            val appContext = context.applicationContext
+            if (!PermissionStatusProvider.isUsageAccessGranted(appContext)) return
+            val intent = Intent(appContext, OneSecMonitorService::class.java)
+            runCatching {
+                ContextCompat.startForegroundService(appContext, intent)
+            }
+        }
     }
 }
